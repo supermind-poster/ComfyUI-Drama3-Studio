@@ -1,5 +1,9 @@
 # ComfyUI-Drama3-Studio
 
+This build stands on [ComfyUI-Drama3](https://github.com/PedroMarinhoDev/ComfyUI-Drama3) by
+Pedro Marinho — thank you. The original pack brought Fish Audio Drama 3 natively to ComfyUI:
+voice cloning, dialogue and inline cues on cards from 8 GB, plus a native Qwen3-ASR.
+
 Runs [Fish Audio Drama 3](https://huggingface.co/fishaudio/drama-3), a 35B-parameter text-to-speech
 model, natively in ComfyUI: clone a voice from a few seconds of audio, cast up to 16 speakers,
 write directions such as `[sighs]` or `[whispers]` where they should land. It works on NVIDIA cards
