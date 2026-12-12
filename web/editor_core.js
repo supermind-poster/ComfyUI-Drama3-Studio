@@ -19,7 +19,7 @@ const PALETTE = ["#4fc3f7", "#ffb74d", "#81c784", "#f06292", "#ba68c8", "#4db6ac
 const DEFAULTS = {
   threshold_db: -50, trim_start: true, lead: 0.05, trim_end: true, tail: 0.15,
   pause_longer: 0.75, pause_to: 0.75, gap_min: 0.3, gap_max: 1.0,
-  keep: [], cuts: [], inserts: [], speakers: {}, normalize: false,
+  keep: [], cuts: [], inserts: [], replacements: [], splits: [], insertions: [], speakers: {}, normalize: false,
 };
 // "As generated" turns every automatic change off; "Natural" is DEFAULTS
 const PRESETS = [
@@ -39,8 +39,8 @@ const HISTORY = 200;
 // what "apply" means to the host: the ComfyUI node runs the workflow again
 const APPLY_IN_COMFYUI = {
   label: "✓ Use these edits",
-  title: "Run the workflow with these edits: only this node runs again, the take itself is reused (Ctrl+Enter)",
-  done: "Running the workflow with your edits",
+  title: "Re-run only this node and what hangs off it with these edits: the take itself is reused, the rest of the workflow is left alone (Ctrl+Enter)",
+  done: "Re-running this node with your edits",
 };
 const EXPAND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
 
@@ -86,7 +86,7 @@ const CSS = `
 .d3e-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(8, 8, 12, .55); padding: 3.5vh 3vw;
   box-sizing: border-box; display: flex; }
 .d3e-window { position: relative; flex: 1; min-width: 0; min-height: 0; display: grid; outline: none; overflow: hidden;
-  grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto minmax(120px, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto minmax(120px, 1fr) minmax(120px, 1fr) auto auto;
   grid-template-areas: "bar bar" "presets presets" "captions checks" "tracks checks" "transport checks" "foot foot";
   background: #16161b; color: #ddd; border: 1px solid #34343e; border-radius: 10px; box-shadow: 0 12px 48px rgba(0, 0, 0, .6);
   font: 13px/1.4 system-ui, sans-serif; }
@@ -120,17 +120,21 @@ const CSS = `
 .d3e-captions { grid-area: captions; position: relative; min-height: 0; overflow: hidden; }
 .d3e-captions > .d3e-cap { position: absolute; inset: 0; }
 .d3e-tracks { grid-area: tracks; display: grid; grid-template-columns: 190px minmax(0, 1fr); border-top: 1px solid #2c2c34;
-  background: #0f0f12; }
+  /* many voices make the lanes taller than the window gives them: scroll them instead of pushing the transport and
+     foot off-screen. The heads column scrolls with the canvas so a voice stays beside its own lane. */
+  background: #0f0f12; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .d3e-heads { background: #18181d; border-right: 1px solid #2c2c34; }
 .d3e-ruler-gap { border-bottom: 1px solid #26262d; box-sizing: border-box; display: flex; align-items: center; padding: 0 6px; }
 .d3e-chips { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .d3e-chip { display: inline-flex; align-items: center; gap: 5px; }
 .d3e-head { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 8px; box-sizing: border-box;
-  border-bottom: 1px solid #202027; }
+  border-bottom: 1px solid #202027; overflow: hidden; }
 .d3e-swatch { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
 .d3e-name { flex: 1; min-width: 0; cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .d3e-name small { color: #8d95a6; margin-left: 4px; }
 .d3e-head input[type=range] { flex: 1; min-width: 0; }
+.d3e-head input[type=text] { flex: 1; min-width: 0; font-size: 11px; padding: 1px 5px; background: #111; color: #ddd;
+  border: 1px solid #3a3a44; border-radius: 4px; }
 .d3e-mini { padding: 1px 7px; font-size: 11px; }
 .d3e-scroll { overflow-x: auto; overflow-y: hidden; position: relative; }
 .d3e-scroll canvas { display: block; }
@@ -145,7 +149,7 @@ const CSS = `
 .d3e-acts { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
 .d3e-warn { color: #ffb74d; }
 .d3e-empty { color: #8d95a6; padding: 6px 4px 12px; }
-.d3e-window.d3e-narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(120px, 1fr) auto auto auto auto;
+.d3e-window.d3e-narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(120px, 1fr) minmax(120px, 1fr) auto auto auto;
   grid-template-areas: "bar" "presets" "captions" "tracks" "transport" "checks" "foot"; }
 .d3e-window.d3e-narrow .d3e-checks { border-left: none; border-top: 1px solid #2c2c34; max-height: 30vh; }
 .d3e-window.d3e-narrow .d3e-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -157,13 +161,45 @@ const CSS = `
 .d3e-key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .d3e-toast { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 3; padding: 6px 12px; border-radius: 8px;
   background: rgba(20, 20, 24, .94); border: 1px solid #3f9a6c; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.d3e-toast.d3e-warn { border-color: #ffb74d; color: #ffd9a0; }
 .d3e-toast.d3e-show { opacity: 1; }
+.d3e-prog { height: 8px; border-radius: 4px; background: #111; border: 1px solid #2c2c34; overflow: hidden; }
+.d3e-prog-fill { height: 100%; width: 0%; background: #5a77b3; transition: width .3s; }
+.d3e-bar-fill.d3e-indet { width: 40%; animation: d3e-slide 1.2s ease-in-out infinite; }
+@keyframes d3e-slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+.d3e-path { font-family: ui-monospace, monospace; font-size: 12px; color: #cfd8dc; background: #111; border: 1px solid #2c2c34;
+  border-radius: 6px; padding: 6px 8px; word-break: break-all; }
+.d3e-files { color: #8d95a6; font-size: 12px; word-break: break-all; }
 .d3e-help { position: absolute; right: 16px; top: 46px; z-index: 4; width: 380px; background: #1c1c22; border: 1px solid #3a3a44;
   border-radius: 8px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); font-size: 12px; }
 .d3e-help h4 { margin: 0 0 6px; font-size: 13px; }
 .d3e-help table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
 .d3e-help td { padding: 2px 4px; vertical-align: top; }
 .d3e-help td:first-child { color: #f5c542; white-space: nowrap; font-family: ui-monospace, monospace; }
+.d3e-regen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(600px, 94%);
+  max-height: 92%; overflow: auto; background: #1c1c22; border: 1px solid #3a3a44; border-radius: 10px;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, .6); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.d3e-regen h4 { margin: 0; font-size: 14px; }
+.d3e-regen textarea { width: 100%; box-sizing: border-box; min-height: 88px; resize: vertical; background: #111; color: #ddd;
+  border: 1px solid #3a3a44; border-radius: 6px; padding: 6px 8px; font: inherit; }
+.d3e-regen textarea:focus { outline: none; border-color: #5a77b3; }
+.d3e-regen audio { width: 100%; height: 36px; }
+.d3e-regen-row { display: flex; align-items: center; gap: 8px; }
+.d3e-regen input[type=text] { flex: 1; min-width: 0; background: #111; color: #ddd; border: 1px solid #3a3a44;
+  border-radius: 4px; padding: 3px 6px; font: inherit; }
+.d3e-regen input[type=text]:focus { outline: none; border-color: #5a77b3; }
+.d3e-hear-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cfd8dc; cursor: pointer; user-select: none; }
+.d3e-hear-row input { margin: 0; accent-color: #5a77b3; }
+.d3e-regen input[type=number] { width: 110px; }
+.d3e-regen-err { color: #ef5350; }
+.d3e-refs { width: min(680px, 94%); }
+.d3e-ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.d3e-ref-cell { display: flex; flex-direction: column; gap: 6px; background: #1b1b21; border: 1px solid #2c2c34;
+  border-radius: 6px; padding: 8px 9px; min-width: 0; }
+.d3e-ref-cell b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d3e-ref-cell select { width: 100%; box-sizing: border-box; background: #111; color: #ddd; border: 1px solid #3a3a44;
+  border-radius: 4px; padding: 3px 5px; font: inherit; font-size: 12px; }
+.d3e-ref-cell select:focus { outline: none; border-color: #5a77b3; }
 `;
 
 function injectStyle() {
@@ -210,6 +246,35 @@ function readSetting(key) {
 
 function writeSetting(key, value) {
   try { localStorage.setItem(key, value); } catch { /* the preference lasts for this page only */ }
+}
+
+// tokens of a spliced line for the local view: cues and tags do not get spoken, and the words carry no timing
+// until the node runs the aligner over the new take
+const LOCAL_NOT_SPOKEN = /\[[^\[\]]*\]|<\|[^|>]*\|>|<\/?[A-Za-z][\w-]*\b[^>]*>/g;
+function localTokens(text) {
+  const out = [];
+  let position = 0;
+  for (const match of text.matchAll(LOCAL_NOT_SPOKEN)) {
+    for (const word of text.slice(position, match.index).split(/\s+/)) if (word) out.push({ text: word, spoken: true });
+    out.push({ text: match[0], spoken: false });
+    position = match.index + match[0].length;
+  }
+  for (const word of text.slice(position).split(/\s+/)) if (word) out.push({ text: word, spoken: true });
+  return out;
+}
+
+// the loudness envelope of a spliced buffer, as drama3/editor.py computes it: dB per 0.01 s
+function envelopeOf(buffer) {
+  const step = Math.max(1, Math.round(0.01 * buffer.sampleRate));
+  const data = buffer.getChannelData(0);
+  const out = [];
+  for (let i = 0; i < data.length; i += step) {
+    const end = Math.min(data.length, i + step);
+    let sum = 0;
+    for (let j = i; j < end; j++) sum += data[j] * data[j];
+    out.push(+(10 * Math.log10(sum / (end - i) + 1e-12)).toFixed(1));
+  }
+  return out;
 }
 
 // --------------------------------------------------------------------------------------------------------------
@@ -380,11 +445,39 @@ class Player {
 // The editor
 
 class EditorView {
-  constructor({ readEdits, writeEdits, apply, plan, applyText = APPLY_IN_COMFYUI }) {
+  constructor({ readEdits, writeEdits, apply, plan, regenerate = null, viewUrl = null, takeName = () => "",
+                modelConnected = null, acceptRegenerate = null, insert = null, check = null, exporter = null,
+                exportStatus = null, exportZip = null, listVoices = null, uploadVoice = null,
+                previewVoice = null, applyText = APPLY_IN_COMFYUI }) {
     this.readEdits = readEdits;
     this.writeEdits = writeEdits;
     this.applyWorkflow = apply;
     this.requestPlan = plan;
+    // segment regeneration: the host hands the server call, the URL builder, the current take's name, a live
+    // check of whether a model is wired to the node right now, and the call that accepts a segment for good
+    this.requestRegenerate = regenerate;
+    this.requestInsert = insert;
+    this.requestCheck = check;
+    this.requestExport = exporter;
+    // the export's job polling and the zip it leaves behind: the export runs as a server job, and its result is one
+    // zip the browser's Save As puts wherever the user wants
+    this.requestExportStatus = exportStatus;
+    this.requestExportZip = exportZip;
+    // the voice files a track can reference for its regenerations and insertions, fetched once and cached
+    this.requestVoices = listVoices;
+    this.voiceFiles = null;
+    this.voiceFilesLoading = false;
+    // the reference voice's "…": the OS file dialog, whose pick the server stores in drama3_voices
+    this.requestUploadVoice = uploadVoice;
+    // the reference picker's ▶: plays a chosen voice through the server's voice_preview
+    this.previewVoice = previewVoice;
+    this.viewUrl = viewUrl || ((filename, subfolder, type) =>
+      `/view?filename=${encodeURIComponent(filename)}&subfolder=${encodeURIComponent(subfolder || "")}&type=${type || ""}`);
+    this.takeName = takeName;
+    this.modelConnected = modelConnected;
+    this.acceptRegenerate = acceptRegenerate;
+    this.regenSkipped = [];    // lines whose regenerated segment file is gone, reported by the node
+    this.regen = false;       // whether the node ran with a model connected
     this.applyText = applyText;
     this.oneTrack = readSetting(TRACK_KEY) === "1";
     this.take = null;
@@ -397,6 +490,7 @@ class EditorView {
     this.zoom = null;           // px per second; null = fit
     this.undoStack = [];
     this.redoStack = [];
+    this.preserveHistory = false;   // a take reload from an apply's node re-run keeps the history; any other load starts fresh
     this.player = new Player(() => this.onPlaybackEnd());
     this.listeners = new Set();
     this.raf = null;
@@ -405,13 +499,28 @@ class EditorView {
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit() { for (const fn of this.listeners) fn(); }
 
+  // the known voice files, fetched once for the reference-voice pickers; resolves to null when there is no lister
+  ensureVoiceFiles() {
+    if (this.voiceFiles) return Promise.resolve(this.voiceFiles);
+    if (this.voiceFilesLoading || !this.requestVoices) return Promise.resolve(null);
+    this.voiceFilesLoading = true;
+    return this.requestVoices()
+      .then((files) => { this.voiceFiles = Array.isArray(files) ? files : []; return this.voiceFiles; })
+      .catch(() => { this.voiceFiles = []; return this.voiceFiles; })
+      .finally(() => { this.voiceFilesLoading = false; });
+  }
+
   async load(analysis, buffer) {
     this.player.stop(false);
     this.player.from = 0;
+    // every line remembers the original line it came from; splits share it, generated fragments have none
+    analysis.lines.forEach((line, i) => { if (line.orig === undefined) line.orig = i; });
     this.take = new Take(analysis, buffer);
     this.edits = { ...DEFAULTS, ...this.readEdits() };
-    this.undoStack = [];
-    this.redoStack = [];
+    // applying a segment re-runs the node, which reloads the take: the history has to survive that reload, so the
+    // undo of the apply has the state before it to go back to — every other load starts with an empty history
+    if (!this.preserveHistory) { this.undoStack = []; this.redoStack = []; }
+    this.preserveHistory = false;
     this.selection = null;
     await this.replan();
   }
@@ -425,10 +534,112 @@ class EditorView {
     this.relayout();
   }
 
+  // re-read the edits widget and rebuild the layout: the node can change the widget behind the view's back
+  syncEdits() {
+    if (!this.take) return;
+    this.edits = { ...DEFAULTS, ...this.readEdits() };
+    this.relayout();
+  }
+
+  // splice a regenerated segment into the take on the spot, so applying an edit shows at once instead of only
+  // after the node re-runs; the node still renders the same take for the workflow, and its server-side splice is
+  // the exact one — this is the instant local preview of it
+  async applyRegenLocally(line, data) {
+    const take = this.take;
+    if (!take) return;
+    const ctx = this.player.context();
+    const response = await fetch(this.viewUrl(data.audio.filename, data.audio.subfolder, data.audio.type));
+    if (!response.ok) throw new Error("the segment's audio is gone");
+    const segment = await ctx.decodeAudioData(await response.arrayBuffer());
+    const old = take.buffer;
+    const oldData = old.getChannelData(0);
+    const segData = segment.getChannelData(0);
+    // the line's present boundaries in this buffer's samples; the analysis is in source seconds
+    const present = take.analysis.lines[line];
+    const posA = Math.round(present.start * old.sampleRate);
+    const posB = Math.round(present.end * old.sampleRate);
+    const newLength = oldData.length - Math.max(0, posB - posA) + segData.length;
+    const buffer = ctx.createBuffer(1, Math.max(1, newLength), old.sampleRate);
+    const out = buffer.getChannelData(0);
+    out.set(oldData.subarray(0, posA), 0);
+    out.set(segData, posA);
+    out.set(oldData.subarray(posB), posA + segData.length);
+    // the analysis in source seconds: the line grows or shrinks and the lines after it shift
+    const frameSeconds = 2048 / take.analysis.sample_rate;
+    const delta = (data.frames - (data.end - data.start)) * frameSeconds;
+    const lines = take.analysis.lines.map((l, i) => {
+      if (i < line) return l;
+      if (i > line) return { ...l, start: +(l.start + delta).toFixed(3), end: +(l.end + delta).toFixed(3) };
+      return { ...l, end: +(l.start + data.frames * frameSeconds).toFixed(3), text: data.text, tokens: localTokens(data.text) };
+    });
+    this.take = new Take({ ...take.analysis, duration: +(take.analysis.duration + delta).toFixed(3), lines,
+                           envelope: envelopeOf(buffer) }, buffer);
+    this.player.stop(false);
+    await this.replan();
+  }
+
+  // insert a generated fragment into the take on the spot: the new audio at the position, a new line for it, and
+  // everything from there shifts — the instant local preview of the node's splice
+  async applyInsertLocally(posSeconds, data) {
+    const take = this.take;
+    if (!take) return;
+    const ctx = this.player.context();
+    const response = await fetch(this.viewUrl(data.audio.filename, data.audio.subfolder, data.audio.type));
+    if (!response.ok) throw new Error("the fragment's audio is gone");
+    const segment = await ctx.decodeAudioData(await response.arrayBuffer());
+    const old = take.buffer;
+    const oldData = old.getChannelData(0);
+    const segData = segment.getChannelData(0);
+    const pos = Math.max(0, Math.min(oldData.length, Math.round(posSeconds * old.sampleRate)));
+    const buffer = ctx.createBuffer(1, oldData.length + segData.length, old.sampleRate);
+    const out = buffer.getChannelData(0);
+    out.set(oldData.subarray(0, pos), 0);
+    out.set(segData, pos);
+    out.set(oldData.subarray(pos), pos + segData.length);
+    const delta = segData.length / old.sampleRate;
+    const at = +(pos / old.sampleRate).toFixed(3);
+    const fragment = { speaker: data.speaker ?? 0, chunk: -1, start: at, end: +(at + delta).toFixed(3),
+                       text: data.text, tokens: localTokens(data.text), orig: null };
+    const lines = [];
+    let inserted = false;
+    for (const line of take.analysis.lines) {
+      if (!inserted && line.end <= at + 1e-6) { lines.push(line); continue; }
+      if (!inserted) { lines.push(fragment); inserted = true; }
+      lines.push(line.start >= at - 1e-6
+        ? { ...line, start: +(line.start + delta).toFixed(3), end: +(line.end + delta).toFixed(3) }
+        : line);
+    }
+    if (!inserted) lines.push(fragment);
+    this.take = new Take({ ...take.analysis, duration: +(take.analysis.duration + delta).toFixed(3), lines,
+                           envelope: envelopeOf(buffer) }, buffer);
+    this.player.stop(false);
+    await this.replan();
+  }
+
+  // cut one line in two at the playhead: the audio stays, only the entry splits — the local preview of the node's split
+  async splitLocally(lineIndex, at, a, b) {
+    const take = this.take;
+    if (!take) return;
+    const lines = [];
+    take.analysis.lines.forEach((line, i) => {
+      if (i !== lineIndex) { lines.push(line); return; }
+      lines.push({ ...line, end: +at.toFixed(3), text: a, tokens: localTokens(a) });
+      lines.push({ ...line, start: +at.toFixed(3), text: b, tokens: localTokens(b) });
+    });
+    this.take = new Take({ ...take.analysis, lines }, take.buffer);
+    this.player.stop(false);
+    await this.replan();
+  }
+
   relayout() {
+    // no take, or no plan to lay out yet (the plan request failed and left the take set with plan null): keep the
+    // old layout rather than building one from null and throwing
+    if (!this.take) return;
+    const plan = this.original ? this.take.originalPlan() : this.plan;
+    if (!plan) return;
     const wasPlaying = this.player.playing;
     const source = this.layout ? this.layout.toSource(this.player.position()) : 0;
-    this.layout = new Layout(this.original ? this.take.originalPlan() : this.plan, this.take);
+    this.layout = new Layout(plan, this.take);
     const edited = this.layout.toEdited(source);
     this.player.stop(false);
     this.player.from = edited ?? Math.min(this.player.from, this.layout.duration);
@@ -436,10 +647,25 @@ class EditorView {
     this.emit();
   }
 
-  // settings and edits: every change goes through here, with undo
+  // settings and edits: every change goes through here, with undo. An undo step is the whole state a change can
+  // touch — the edits and the take they are previewed on: splits, insertions and regenerations rewrite the take on
+  // the spot, and undoing them has to put the take back too, not only the edit that made it
+  snapshot() {
+    return { edits: JSON.stringify(this.edits),
+             analysis: this.take ? JSON.stringify(this.take.analysis) : null,
+             buffer: this.take ? this.take.buffer : null };
+  }
+
+  restore(state) {
+    this.edits = JSON.parse(state.edits);
+    if (this.take && state.analysis) this.take = new Take(JSON.parse(state.analysis), state.buffer || this.take.buffer);
+    this.writeEdits(this.edits);
+    this.replan();
+  }
+
   change(patch, { history = true } = {}) {
     if (history) {
-      this.undoStack.push(JSON.stringify(this.edits));
+      this.undoStack.push(this.snapshot());
       if (this.undoStack.length > HISTORY) this.undoStack.shift();
       this.redoStack = [];
     }
@@ -450,22 +676,19 @@ class EditorView {
 
   undo() {
     if (!this.undoStack.length) return;
-    this.redoStack.push(JSON.stringify(this.edits));
-    this.edits = JSON.parse(this.undoStack.pop());
-    this.writeEdits(this.edits);
-    this.replan();
+    this.redoStack.push(this.snapshot());
+    this.restore(this.undoStack.pop());
   }
 
   redo() {
     if (!this.redoStack.length) return;
-    this.undoStack.push(JSON.stringify(this.edits));
-    this.edits = JSON.parse(this.redoStack.pop());
-    this.writeEdits(this.edits);
-    this.replan();
+    this.undoStack.push(this.snapshot());
+    this.restore(this.redoStack.pop());
   }
 
   reset() {
-    this.change({ ...DEFAULTS, cuts: this.edits.cuts, inserts: this.edits.inserts, keep: [] });
+    this.change({ ...DEFAULTS, cuts: this.edits.cuts, inserts: this.edits.inserts, keep: [],
+                  replacements: this.edits.replacements, splits: this.edits.splits, insertions: this.edits.insertions });
   }
 
   setOneTrack(on) {
@@ -542,10 +765,8 @@ class EditorView {
     this.raf = requestAnimationFrame(step);
   }
 
-  // edits on a selection of the edited timeline, stored in source time
-  cutSelection() {
-    if (!this.selection || this.original) return;
-    const [a, b] = this.selection;
+  // the source ranges the edited-time span [a, b] covers; the cuts are stored in source time
+  cutRange(a, b) {
     const ranges = [];
     for (const item of this.layout.items) {
       if (!item.src || item.end <= a || item.start >= b) continue;
@@ -553,10 +774,48 @@ class EditorView {
       const s1 = item.src[0] + Math.min(item.end, b) - item.start;
       if (s1 > s0) ranges.push([+s0.toFixed(4), +s1.toFixed(4)]);
     }
-    if (!ranges.length) return;
+    if (!ranges.length) return false;
     this.change({ cuts: [...this.edits.cuts, ...ranges] });
+    return true;
+  }
+
+  // Delete: cut the manually selected part of the fragment(s)
+  cutSelection() {
+    if (!this.selection || this.original) return;
+    const [a, b] = this.selection;
+    if (!this.cutRange(a, b)) return;
     this.selection = null;
     this.seek(a, { keepPlaying: false });
+  }
+
+  // the fragment under a position in edited seconds: the whole clip on the timeline there - one line of the take
+  // with its consecutive pieces and the silence up to the next line, exactly as the clip is drawn - and nothing
+  // on the silence pieces between fragments; words never matter here
+  fragmentAt(t) {
+    if (!this.layout) return null;
+    const items = this.layout.items;
+    let i = items.findIndex((it) => it.src && t >= it.start && t < it.end);
+    if (i < 0) return null;
+    const line = items[i].line;
+    let start = items[i].start, end = items[i].end;
+    while (i > 0 && items[i - 1].src && items[i - 1].line === line) { start = items[i - 1].start; i--; }
+    while (i + 1 < items.length && items[i + 1].src && items[i + 1].line === line) { end = items[i + 1].end; i++; }
+    return [start, end];
+  }
+
+  // X selects the fragment under the playhead, C cuts it right away
+  selectUnderPlayhead() {
+    if (!this.layout || this.original) return;
+    const span = this.fragmentAt(this.player.position());
+    if (span) { this.selection = span; this.emit(); }
+  }
+
+  // C: cut the whole fragment under the playhead, from its start to its end. It never looks at the selection and
+  // never changes it - cutting a selection is Delete's job
+  cutUnderPlayhead() {
+    if (!this.layout || this.original) return;
+    const span = this.fragmentAt(this.player.position());
+    if (span && this.cutRange(span[0], span[1])) this.seek(span[0], { keepPlaying: false });
   }
 
   insertSilence(seconds) {
@@ -565,10 +824,115 @@ class EditorView {
     this.change({ inserts: [...this.edits.inserts, [+at.toFixed(4), seconds]] });
   }
 
+  // the edit list's "Undo this one": the edit goes, and the change it made on the spot goes back too — a split
+  // rejoins its line, an insertion loses its fragment, and a replacement can only come back through the node,
+  // which re-renders the take without it
   removeEdit(kind, index) {
     const list = [...this.edits[kind]];
-    list.splice(index, 1);
+    const [removed] = list.splice(index, 1);
     this.change({ [kind]: list });
+    if (kind === "splits") this.unsplitLocally(removed);
+    else if (kind === "insertions") this.uninsertLocally(removed);
+    else if (kind === "replacements") {
+      this.preserveHistory = true;   // the re-run reloads the take; undo must survive the reload
+      this.apply();
+    }
+  }
+
+  // the generated fragments a split's two halves have between them: a fragment keeps the halves apart, so undoing
+  // the split on its own would leave it behind with nothing to join — the window asks whether it goes with the split
+  fragmentsBetween(split) {
+    const take = this.take;
+    if (!take || !split) return [];
+    const lines = take.analysis.lines;
+    let a = -1, b = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.orig !== split.line) continue;
+      if (a < 0 && line.text === split.a) a = i;
+      else if (b < 0 && line.text === split.b) b = i;
+    }
+    if (a < 0 || b < 0 || b <= a) return [];   // the halves are not both there and apart: nothing to protect
+    return lines.slice(a + 1, b).filter((line) => line.orig === null);
+  }
+
+  // undoing a split that has generated fragments between its halves: the split and the fragments go together in one
+  // undo step — the fragments' edits and audio come out, the halves rejoin, and the node re-renders the take without
+  // them, so the saved take the Check listens to matches the timeline again
+  removeSplitWithFragments(index, split, fragments) {
+    if ((this.edits.splits || [])[index] !== split) return;   // the edit list moved on while the question was open
+    const insertions = this.edits.insertions || [];
+    const used = new Set();
+    const doomed = [];
+    for (const fragment of fragments) {
+      let j = insertions.findIndex((ins, k) => !used.has(k) && ins.after === split.line
+        && ins.text === fragment.text && (ins.speaker ?? 0) === (fragment.speaker ?? 0));
+      if (j < 0) j = insertions.findIndex((ins, k) => !used.has(k)
+        && ins.text === fragment.text && (ins.speaker ?? 0) === (fragment.speaker ?? 0));
+      if (j >= 0) { used.add(j); doomed.push(insertions[j]); }
+    }
+    const splits = (this.edits.splits || []).filter((_, i) => i !== index);
+    this.change({ splits, insertions: insertions.filter((_, k) => !used.has(k)) });
+    // the fragments' audio comes out newest first, so the positions the earlier ones see stay right
+    for (let i = doomed.length - 1; i >= 0; i--) this.uninsertLocally(doomed[i]);
+    this.unsplitLocally(split);
+    this.preserveHistory = true;   // the re-run below reloads the take; undo must survive the reload
+    this.apply();
+  }
+
+  // the split's two halves back into one line, when they are still next to each other — a fragment generated between
+  // them keeps them apart, and the node's re-render sorts that one out
+  unsplitLocally(split) {
+    const take = this.take;
+    if (!take || !split) return false;
+    const src = take.analysis.lines;
+    const lines = [];
+    let rejoined = false;
+    for (let i = 0; i < src.length; i++) {
+      const line = src[i];
+      const next = src[i + 1];
+      if (!rejoined && line.orig === split.line && line.text === split.a && next && next.orig === split.line && next.text === split.b) {
+        const joined = `${line.text} ${next.text}`;
+        lines.push({ ...line, end: next.end, text: joined, tokens: localTokens(joined) });
+        rejoined = true;
+        i++;   // the join consumed the second half — forEach would have visited it again and left a stray clip
+      } else {
+        lines.push(line);
+      }
+    }
+    if (!rejoined) return false;
+    this.take = new Take({ ...take.analysis, lines }, take.buffer);
+    this.player.stop(false);
+    this.replan();
+    return true;
+  }
+
+  // the insertion's fragment back out of the take: its audio removed, its line gone, everything after it shifted back
+  uninsertLocally(insert) {
+    const take = this.take;
+    if (!take || !insert) return false;
+    const lines = take.analysis.lines;
+    const i = lines.findIndex((l) => l.orig === null && l.text === insert.text && l.speaker === (insert.speaker ?? 0));
+    if (i < 0) return false;
+    const old = take.buffer;
+    const ctx = this.player.context();
+    const pos = Math.max(0, Math.min(old.length, Math.round(lines[i].start * old.sampleRate)));
+    const posEnd = Math.max(pos, Math.min(old.length, Math.round(lines[i].end * old.sampleRate)));
+    const buffer = ctx.createBuffer(1, Math.max(1, old.length - (posEnd - pos)), old.sampleRate);
+    const src = old.getChannelData(0), dst = buffer.getChannelData(0);
+    dst.set(src.subarray(0, pos), 0);
+    dst.set(src.subarray(posEnd), pos);
+    const delta = (posEnd - pos) / old.sampleRate;
+    const rest = [];
+    lines.forEach((line, idx) => {
+      if (idx === i) return;
+      rest.push(idx > i ? { ...line, start: +(line.start - delta).toFixed(3), end: +(line.end - delta).toFixed(3) } : line);
+    });
+    this.take = new Take({ ...take.analysis, duration: +(take.analysis.duration - delta).toFixed(3), lines: rest,
+                           envelope: envelopeOf(buffer) }, buffer);
+    this.player.stop(false);
+    this.replan();
+    return true;
   }
 
   toggleKeep(pauseId) {
@@ -831,6 +1195,9 @@ class EditorWindow {
     this.loopBtn = button("⟲ Loop", "Play the selection over and over (L)", () => { v.loop = !v.loop; this.update(); });
     this.cutBtn = button("✂ Cut selection", "Remove the selected part: drag across the tracks to select (Delete)", () => v.cutSelection());
     this.silenceBtn = button("+ Add silence", "Add 0.5 s of silence at the playhead, or at the start of the selection (I)", () => v.insertSilence(0.5));
+    this.regenBtn = button("⟳ Regenerate", "Regenerate the line under the playhead: the model speaks it again in the same voice", () => this.openRegen());
+    this.splitBtn = button("✁ Split", "Cut the line under the playhead in two, so a fragment can be generated between the halves (S)", () => this.splitUnderPlayhead());
+    this.checkBtn = button("🗣 Check", "Check the whole timeline against its script in one run: Qwen3-ASR listens to every line and flags missed words, repeats and junk speech to fix by hand", () => this.openCheck());
     const transport = el("div", { class: "d3e-transport" },
       button("⏮", "Back to the start (Home)", () => v.seek(0)),
       button("◀ Line", "Previous line (↑)", () => v.jumpLine(-1)),
@@ -838,7 +1205,7 @@ class EditorWindow {
       button("Line ▶", "Next line (↓)", () => v.jumpLine(1)),
       this.timeLabel, el("span", { class: "d3e-sep" }),
       el("span", { class: "d3e-dim" }, "Hear"), this.afterBtn, this.beforeBtn, this.loopBtn, el("span", { class: "d3e-sep" }),
-      this.cutBtn, this.silenceBtn, el("span", { class: "d3e-spacer" }),
+      this.cutBtn, this.silenceBtn, this.regenBtn, this.splitBtn, this.checkBtn, el("span", { class: "d3e-spacer" }),
       el("span", { class: "d3e-dim" }, "Zoom"),
       button("−", "Zoom out (−)", () => this.zoomBy(1 / 1.5)),
       button("Fit", "Show the whole take (0)", () => { v.zoom = null; this.drawTimeline(); }),
@@ -852,6 +1219,14 @@ class EditorWindow {
   }
 
   close() {
+    this.closeConfirm();
+    this.closeExport();
+    this.closeRegen();
+    this.closeInsert();
+    this.closeCheck();
+    this.closeRefs();
+    this.voicePicker?.remove();
+    this.voicePicker = null;
     this.view.pause();
     this.unsubscribe();
     this.resize.disconnect();
@@ -859,11 +1234,12 @@ class EditorWindow {
     this.onClose();
   }
 
-  toast(text) {
+  toast(text, warn = false) {
     this.toastEl.textContent = text;
+    this.toastEl.classList.toggle("d3e-warn", warn);
     this.toastEl.classList.add("d3e-show");
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.toastEl.classList.remove("d3e-show"), 2400);
+    this.toastTimer = setTimeout(() => this.toastEl.classList.remove("d3e-show"), warn ? 5000 : 2400);
   }
 
   toggleHelp() {
@@ -874,7 +1250,8 @@ class EditorWindow {
     if (!this.helpOpen) return;
     const rows = [["Space", "Play or pause (plays the selection when there is one)"], ["↑ ↓", "Previous / next line"],
       ["← →", "Back / forward 1 s (Shift: 5 s)"], ["Home End", "Start / end"], ["Click", "Move the playhead (tracks or a word)"],
-      ["Drag", "Select a part on the tracks"], ["Delete", "Cut the selection"], ["I", "Add 0.5 s of silence"], ["L", "Loop the selection"],
+      ["Drag", "Select a part on the tracks; drag its edges to move them"], ["X", "Select the fragment under the playhead"],
+      ["C", "Cut the fragment under the playhead"], ["Delete", "Cut the selection"], ["I", "Add 0.5 s of silence"], ["L", "Loop the selection"],
       ["A", "Hear after / before your edits"], ["Ctrl+Z", "Undo (Ctrl+Shift+Z redo)"], ["+ − 0", "Zoom in / out / fit"],
       ["Ctrl+wheel", "Zoom at the pointer"], ["Ctrl+Enter", v.applyText.label.replace(/^\W+/, "")], ["Esc", "Clear the selection, then close"]];
     const key = (color, text) => el("div", { class: "d3e-key", style: "display:flex;margin:3px 0" }, el("i", { style: `flex:none;background:${color}` }), text);
@@ -890,11 +1267,26 @@ class EditorWindow {
 
   onKey(e) {
     const v = this.view;
-    if (e.target.matches?.("input, textarea")) return;
+    // the split-undo question is modal: Escape answers it like Cancel, nothing else reaches the editor underneath
+    if (this.confirmEl) {
+      if (e.key === "Escape") { this.closeConfirm(); e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
+    if (e.target.matches?.("input, textarea, select")) return;
+    if (this.regenEl?.contains?.(e.target) || this.refsEl?.contains?.(e.target)) return;
     const ctrl = e.ctrlKey || e.metaKey;
     let handled = true;
     if (e.key === " ") v.toggle();
-    else if (e.key === "Escape") { if (this.helpOpen) this.toggleHelp(); else if (v.selection) { v.selection = null; this.update(); } else this.close(); }
+    else if (e.key === "Escape") {
+      if (this.regenEl) this.closeRegen();
+      else if (this.refsEl) this.closeRefs();
+      else if (this.insertEl) this.closeInsert();
+      else if (this.checkEl) this.closeCheck();
+      else if (this.exportEl) this.closeExport();
+      else if (this.helpOpen) this.toggleHelp();
+      else if (v.selection) { v.selection = null; this.update(); }
+      else this.close();
+    }
     else if (ctrl && e.key.toLowerCase() === "z") e.shiftKey ? v.redo() : v.undo();
     else if (ctrl && e.key.toLowerCase() === "y") v.redo();
     else if (ctrl && e.key === "Enter") { v.apply(); this.toast(v.applyText.done); }
@@ -906,6 +1298,9 @@ class EditorWindow {
     else if (e.key === "Home") v.seek(0);
     else if (e.key === "End") v.seek(v.layout?.duration ?? 0);
     else if (e.key.toLowerCase() === "i" && !ctrl) v.insertSilence(0.5);
+    else if (!ctrl && (e.code === "KeyX" || e.key.toLowerCase() === "x")) v.selectUnderPlayhead();
+    else if (!ctrl && (e.code === "KeyC" || e.key.toLowerCase() === "c")) v.cutUnderPlayhead();
+    else if (!ctrl && (e.code === "KeyS" || e.key.toLowerCase() === "s")) { if (!e.repeat) this.splitUnderPlayhead(); }
     else if (e.key.toLowerCase() === "l" && !ctrl) { v.loop = !v.loop; this.update(); }
     else if (e.key.toLowerCase() === "a" && !ctrl) v.setOriginal(!v.original);
     else if (e.key === "+" || e.key === "=") this.zoomBy(1.5);
@@ -971,7 +1366,8 @@ class EditorWindow {
     const v = this.view;
     const toggle = el("button", { class: "d3e-btn d3e-mini", title: v.oneTrack ? "Give each voice its own track" : "Show every voice on one track",
       onclick: () => v.setOneTrack(!v.oneTrack) }, v.oneTrack ? "Track per voice" : "One track");
-    this.heads.replaceChildren(el("div", { class: "d3e-ruler-gap", style: `height:${EditorWindow.RULER}px` }, toggle));
+    this.heads.replaceChildren(el("div", { class: "d3e-ruler-gap", style: `height:${EditorWindow.RULER}px` },
+      el("div", { class: "d3e-row", style: "gap:5px" }, toggle)));
     const mute = (speaker, s) => el("button", { class: `d3e-btn d3e-mini ${s.mute ? "d3e-on" : ""}`,
       title: s.mute ? "Hear this voice again" : "Silence this voice", onclick: () => v.setSpeaker(speaker, { mute: !s.mute }) }, s.mute ? "Muted" : "Mute");
     const name = (speaker, s) => {
@@ -983,7 +1379,7 @@ class EditorWindow {
     if (v.oneTrack) {
       this.heads.append(el("div", { class: "d3e-head", style: `height:${EditorWindow.ONE_TRACK}px` },
         el("span", { class: "d3e-dim" }, "All voices"),
-        el("div", { class: "d3e-chips" }, v.take.speakers.map((speaker) => {
+        el("div", { class: "d3e-chips", style: "flex:1;min-height:0;overflow-y:auto" }, v.take.speakers.map((speaker) => {
           const s = v.edits.speakers[String(speaker)] || {};
           return el("span", { class: "d3e-chip" }, el("span", { class: "d3e-swatch", style: `background:${speakerColor(speaker)}` }), name(speaker, s), mute(speaker, s));
         }))));
@@ -992,12 +1388,46 @@ class EditorWindow {
     for (const speaker of v.take.speakers) {
       const s = v.edits.speakers[String(speaker)] || {};
       const gain = s.gain_db || 0;
+      const vol = el("div", { class: "d3e-row", title: "This voice's volume" }, el("span", { class: "d3e-dim" }, "Vol"),
+        el("input", { type: "range", min: -18, max: 12, step: 0.5, value: gain, onchange: (ev) => v.setSpeaker(speaker, { gain_db: +ev.target.value }) }),
+        el("span", { class: "d3e-dim", style: "width:58px;text-align:right;white-space:nowrap" }, `${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB`));
       this.heads.append(el("div", { class: "d3e-head", style: `height:${EditorWindow.LANE}px` },
         el("div", { class: "d3e-row" }, el("span", { class: "d3e-swatch", style: `background:${speakerColor(speaker)}` }), name(speaker, s), mute(speaker, s)),
-        el("div", { class: "d3e-row", title: "This voice's volume" }, el("span", { class: "d3e-dim" }, "Vol"),
-          el("input", { type: "range", min: -18, max: 12, step: 0.5, value: gain, onchange: (ev) => v.setSpeaker(speaker, { gain_db: +ev.target.value }) }),
-          el("span", { class: "d3e-dim", style: "width:58px;text-align:right;white-space:nowrap" }, `${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB`))));
+        vol));
     }
+  }
+
+  // the reference voice's "…" button: the browser's own file dialog (the OS one), whose pick is uploaded into
+  // drama3_voices — a page cannot hand the server a path on your disk, so the file itself goes over and is stored
+  pickVoice(speaker) {
+    const v = this.view;
+    if (!v.requestUploadVoice) return;
+    this.voiceTarget = speaker;
+    this.voicePicker ??= (() => {
+      const input = el("input", { type: "file", accept: ".safetensors", style: "display:none" });
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        input.value = "";
+        if (!file) return;
+        const target = this.voiceTarget;
+        try {
+          const data = await v.requestUploadVoice(file);
+          v.voiceFiles = null;   // the new voice belongs in the picker's list
+          v.setSpeaker(target, { ref: data.name });
+          await v.ensureVoiceFiles();
+          this.renderHeads();
+          if (this.refsEl) this.renderRefs();
+          this.toast(data.reused
+            ? `${v.voiceLabel(target)} references ${data.name} — that voice is already in drama3_voices`
+            : `${v.voiceLabel(target)} now references ${data.name} for regenerations and insertions`);
+        } catch (err) {
+          this.toast(err.message || "Could not add that voice file.", true);
+        }
+      };
+      this.window.append(input);
+      return input;
+    })();
+    this.voicePicker.click();
   }
 
   rename(speaker, nameEl) {
@@ -1039,7 +1469,9 @@ class EditorWindow {
       const length = pause.end - pause.start;
       if (length < LONG_SILENCE || (pause.kind !== "inside" && pause.kind !== "between")) continue;
       const i = lines.findIndex((line) => pause.start < line.end);
-      const where = pause.kind === "inside" && i >= 0 ? `inside line ${i + 1}` : `between lines ${i} and ${i + 1}`;
+      // i is the line the pause falls in or after; -1 when it starts past the last line, so say where it really is
+      const where = i < 0 ? "after the last line"
+        : pause.kind === "inside" ? `inside line ${i + 1}` : `between lines ${i} and ${i + 1}`;
       const kept = pause.action === "kept by you";
       items.push({
         at: Math.max(0, pause.start - 1), until: pause.end + 1, pause, silence: true,
@@ -1058,6 +1490,711 @@ class EditorWindow {
     v.play(start, end !== null && end > start ? end : null);
   }
 
+  // ---- regenerate a line: the model hears the segment's own codes as the voice reference, so the voice stays
+  // the line under an edited-time position, through its pieces and the silence up to the next one; null on nothing
+  lineAt(t) {
+    const item = this.view.layout?.items.find((it) => t >= it.start && t < it.end);
+    return item ? item.line : null;
+  }
+
+  openRegen() {
+    const v = this.view;
+    if (!v.layout || !v.take) {
+      this.toast("Run the workflow first: the editor needs a take to regenerate from.", true);
+      return;
+    }
+    // the button works always; a missing model is a warning, not a dead button
+    if (!v.modelConnected || !v.modelConnected()) {
+      this.toast("No model: connect Load Drama 3 to the editor's model input and run the node once.", true);
+      return;
+    }
+    const line = this.lineAt(v.player.position());
+    if (line === null) {
+      this.toast("Move the playhead onto a line of the take, then press Regenerate again.", true);
+      return;
+    }
+    this.closeRegen();
+    const analysisLine = v.take.analysis.lines[line] || {};
+    if (analysisLine.orig === null) {
+      this.toast("This fragment was generated by you; regenerate the lines around it instead.", true);
+      return;
+    }
+    const promptBox = el("textarea", { rows: "4", spellcheck: "false", title: "The line's prompt; edit it and generate again" },
+      analysisLine.text || v.take.texts[line] || "");
+    const seedBox = el("input", { type: "number", min: "0", placeholder: "random",
+      title: "Empty picks a new seed every time; a number regenerates reproducibly" });
+    const dice = el("button", { class: "d3e-btn d3e-mini", title: "A new random seed",
+      onclick: () => { seedBox.value = String(Math.floor(Math.random() * (1 << 31))); } }, "🎲");
+    const hearBox = el("input", { type: "checkbox", title: "Feed the segment before this one back into the prompt as context, so the new segment continues its voice and pace — like “hearing the line before” in generation" });
+    const status = el("div", { class: "d3e-dim" });
+    const result = el("div", { style: "display:flex;flex-direction:column;gap:8px" });
+    const generate = el("button", { class: "d3e-btn d3e-primary", title: "Generate the line again in this voice" }, "⟳ Generate");
+    let timer = null;
+    generate.addEventListener("click", async () => {
+      const text = promptBox.value.trim();
+      if (!text) { status.className = "d3e-regen-err"; status.textContent = "The prompt is empty."; return; }
+      const seed = seedBox.value.trim() === "" ? null : Math.max(0, Math.floor(Number(seedBox.value)));
+      generate.disabled = true;
+      dice.disabled = true;
+      result.replaceChildren();
+      let elapsed = 0;
+      status.className = "d3e-dim";
+      status.textContent = "Generating the take… 0:00";
+      timer = setInterval(() => { elapsed += 1; status.textContent = `Generating the take… ${fmt(elapsed)}`; }, 1000);
+      try {
+        const ref = (v.edits.speakers[String(analysisLine.speaker ?? 0)] || {}).ref;
+        const data = await v.requestRegenerate({ take: v.takeName(), line, text, seed, hear_before: hearBox.checked, ref_voice: ref || null });
+        status.textContent = "";
+        const audio = el("audio", { controls: "controls" });
+        const url = v.viewUrl(data.audio.filename, data.audio.subfolder, data.audio.type);
+        audio.src = URL.createObjectURL(await (await fetch(url)).blob());
+        const apply = el("button", { class: "d3e-btn d3e-primary",
+          title: "Replace the line with this take: the timeline shows it at once, and the node re-renders the audio",
+          onclick: async () => {
+            apply.disabled = true;
+            try {
+              // accepting moves the candidate out of the temp folder into output/drama3_regen, so the edit outlives restarts
+              if (v.acceptRegenerate) await v.acceptRegenerate(data.codes);
+              // the edit anchors to the original line, so the node puts the segment back where it belongs; it is
+              // recorded before the take is spliced, so the undo step holds the state before the segment went in
+              const orig = analysisLine.orig ?? line;
+              const replacements = (v.edits.replacements || []).filter((r) => r.line !== orig);
+              replacements.push({ line: orig, file: data.codes, text: data.text });
+              v.change({ replacements });
+              try {
+                await v.applyRegenLocally(line, data);
+              } catch (err) {
+                console.warn("Drama 3 Editor: the timeline could not be spliced on the spot; the node re-run will show it.", err);
+              }
+              v.preserveHistory = true;   // the re-run below reloads the take; undo must survive the reload
+              v.apply();
+              this.toast("Segment applied — the timeline shows it now; the node re-renders the final audio");
+              this.closeRegen();
+            } catch (err) {
+              apply.disabled = false;
+              status.className = "d3e-regen-err";
+              status.textContent = err.message || "Could not apply the segment.";
+            }
+          } }, "Apply");
+        result.replaceChildren(
+          el("div", {}, audio),
+          el("div", { class: "d3e-regen-row" },
+            el("small", { class: "d3e-dim" }, `Seed ${data.seed} · ${fmt(data.duration)} · the voice is this segment's own`),
+            el("span", { class: "d3e-spacer" }), apply));
+      } catch (err) {
+        status.className = "d3e-regen-err";
+        status.textContent = err.message || "Regeneration failed.";
+      } finally {
+        clearInterval(timer);
+        timer = null;
+        generate.disabled = false;
+        dice.disabled = false;
+      }
+    });
+    this.regenEl = el("div", { class: "d3e-regen" },
+      el("div", { class: "d3e-regen-row" },
+        el("h4", {}, `Regenerate line ${line + 1} · ${v.voiceLabel(analysisLine.speaker ?? 0)}`),
+        el("span", { class: "d3e-spacer" }),
+        el("button", { class: "d3e-btn d3e-mini", title: "Close (Esc)", onclick: () => this.closeRegen() }, "✕")),
+      el("small", { class: "d3e-dim" },
+        "The model hears this segment's own take as the voice reference, so the voice stays. Generate, listen, apply — " +
+        "or change the seed or the prompt and generate again."),
+      promptBox,
+      el("label", { class: "d3e-hear-row", title: "Feed the segment before this one back into the prompt as context, so the new segment continues its voice and pace" },
+        hearBox, el("span", {}, "Hear the segment before")),
+      el("div", { class: "d3e-regen-row" },
+        el("span", { class: "d3e-dim" }, "Seed"), seedBox, dice, el("span", { class: "d3e-spacer" }), generate),
+      status, result);
+    this.window.append(this.regenEl);
+    this.regenTimer = () => clearInterval(timer);
+    promptBox.focus();
+    promptBox.select();
+  }
+
+  closeRegen() {
+    this.regenTimer?.();
+    this.regenTimer = null;
+    this.regenEl?.remove();
+    this.regenEl = null;
+    this.window.focus();
+  }
+
+  // ---- reference voices: a Voice-Loader-like window where each track picks the voice its regenerations and
+  // insertions borrow their timbre from; ▶ auditions a voice, the pick lives in edits.speakers[].ref
+  openRefs() {
+    const v = this.view;
+    if (!v.take) {
+      this.toast("Run the workflow first: the editor needs a take to reference voices for.", true);
+      return;
+    }
+    this.closeRefs();
+    this.refsBody = el("div", { class: "d3e-ref-grid" });
+    this.refsEl = el("div", { class: "d3e-regen d3e-refs" },
+      el("div", { class: "d3e-regen-row" },
+        el("h4", {}, "Reference voices"),
+        el("span", { class: "d3e-spacer" }),
+        el("button", { class: "d3e-btn d3e-mini", title: "Close (Esc)", onclick: () => this.closeRefs() }, "✕")),
+      el("small", { class: "d3e-dim" },
+        "A reference voice gives the model this voice's timbre for regenerations and inserted fragments. Left to itself, " +
+        "a voice keeps the timbre of the take. ▶ auditions a voice; ＋ adds one from your computer."),
+      this.refsBody);
+    this.window.append(this.refsEl);
+    this.renderRefs();
+    v.ensureVoiceFiles().then(() => this.renderRefs());
+  }
+
+  renderRefs() {
+    const v = this.view;
+    if (!this.refsBody || !v.take) return;
+    const files = v.voiceFiles || [];
+    const stop = () => this.stopRefsPreview();
+    const cells = v.take.speakers.map((speaker) => {
+      const s = v.edits.speakers[String(speaker)] || {};
+      const ref = s.ref || "";
+      const select = el("select", { title: "The voice this track borrows its timbre from for regenerations and insertions" },
+        el("option", { value: "" }, "— this voice's own —"));
+      if (ref && !files.includes(ref)) select.append(el("option", { value: ref }, ref));
+      for (const f of files) select.append(el("option", { value: f }, f));
+      select.value = ref;
+      select.addEventListener("change", () => { stop(); v.setSpeaker(speaker, { ref: select.value.trim() }); });
+      const play = el("button", { class: "d3e-btn d3e-mini", title: "Play this reference voice",
+        onclick: () => this.previewRef(select) }, "▶");
+      const clear = el("button", { class: "d3e-btn d3e-mini", title: "Let this voice keep the take's own timbre",
+        onclick: () => { stop(); select.value = ""; v.setSpeaker(speaker, { ref: "" }); } }, "✕");
+      const upload = el("button", { class: "d3e-btn d3e-mini", title: "Add a voice file from your computer and reference it here",
+        onclick: () => this.pickVoice(speaker) }, "＋");
+      return el("div", { class: "d3e-ref-cell" },
+        el("div", { class: "d3e-row" },
+          el("span", { class: "d3e-swatch", style: `background:${speakerColor(speaker)}` }),
+          el("b", {}, v.voiceLabel(speaker))),
+        select,
+        el("div", { class: "d3e-row" }, play, clear, upload));
+    });
+    this.refsBody.replaceChildren(...cells);
+  }
+
+  previewRef(select) {
+    const v = this.view;
+    const name = select.value.trim();
+    if (!name) {
+      this.toast("Pick a reference voice first.", true);
+      return;
+    }
+    if (!v.previewVoice) return;
+    this.stopRefsPreview();
+    v.previewVoice(name).then((blob) => {
+      const audio = new Audio(URL.createObjectURL(blob));
+      this.refsAudio = audio;
+      audio.onended = () => this.stopRefsPreview();
+      audio.play().catch(() => this.stopRefsPreview());
+    }).catch((err) => this.toast(err.message || "Could not play that voice.", true));
+  }
+
+  stopRefsPreview() {
+    if (this.refsAudio) {
+      this.refsAudio.onended = null;
+      this.refsAudio.pause();
+      this.refsAudio = null;
+    }
+  }
+
+  closeRefs() {
+    this.stopRefsPreview();
+    this.refsEl?.remove();
+    this.refsEl = null;
+    this.refsBody = null;
+    this.window.focus();
+  }
+
+  // where a plus at a clip edge belongs: {after, piece} in original line numbers — the node puts the fragment
+  // there; piece 999 means "after the whole line", which the node clamps to its last piece
+  insertAnchor(edge, clip) {
+    const lines = this.view.take.analysis.lines;
+    const entry = lines[clip.line];
+    if (!entry) return null;
+    const orig = entry.orig ?? clip.line;
+    const group = lines.filter((l) => (l.orig ?? -2) === orig);
+    const piece = group.indexOf(entry);
+    if (edge === "end" && piece < group.length - 1) return { after: orig, piece };
+    if (edge === "start" && piece > 0) return { after: orig, piece: piece - 1 };
+    if (edge === "end") return { after: orig, piece: 999 };
+    for (let i = clip.line - 1; i >= 0; i--) {
+      const prev = lines[i];
+      if (prev.orig !== null && prev.orig !== undefined) return { after: prev.orig, piece: 999 };
+    }
+    return { after: -1, piece: 0 };
+  }
+
+  // the green plus at a clip edge: generate a new fragment for a voice and put it at this point of the timeline
+  openInsert(clip, edge) {
+    const v = this.view;
+    if (!v.layout || !v.take) {
+      this.toast("Run the workflow first: the editor needs a take to insert into.", true);
+      return;
+    }
+    if (!v.modelConnected || !v.modelConnected()) {
+      this.toast("No model: connect Load Drama 3 to the editor's model input and run the node once.", true);
+      return;
+    }
+    if (!v.requestInsert) return;
+    const anchor = this.insertAnchor(edge, clip);
+    if (!anchor) return;
+    // the edge's position in the take's audio: the fragment lands there
+    const posSeconds = edge === "end"
+      ? Math.max(...clip.items.map((it) => (it.src ? it.src[1] : it.end)))
+      : Math.min(...clip.items.map((it) => (it.src ? it.src[0] : it.start)));
+    const neighbour = v.take.analysis.lines[edge === "end" ? clip.line : clip.line - 1]
+      || v.take.analysis.lines[clip.line] || {};
+    this.closeInsert();
+    const promptBox = el("textarea", { rows: "4", spellcheck: "false",
+      placeholder: "What should the new fragment say?", title: "The words the voice speaks" }, "");
+    const voiceBox = el("select", { title: "Whose voice speaks the new fragment" },
+      v.take.speakers.map((speaker) => el("option", { value: String(speaker),
+        selected: speaker === (neighbour.speaker ?? clip.speaker) }, v.voiceLabel(speaker))));
+    const seedBox = el("input", { type: "number", min: "0", placeholder: "random",
+      title: "Empty picks a new seed every time; a number regenerates reproducibly" });
+    const dice = el("button", { class: "d3e-btn d3e-mini", title: "A new random seed",
+      onclick: () => { seedBox.value = String(Math.floor(Math.random() * (1 << 31))); } }, "🎲");
+    const hearBox = el("input", { type: "checkbox", title: "Feed the segment before the insertion point back into the prompt as context, so the fragment continues its voice and pace — like “hearing the line before” in generation" });
+    const status = el("div", { class: "d3e-dim" });
+    const result = el("div", { style: "display:flex;flex-direction:column;gap:8px" });
+    const generate = el("button", { class: "d3e-btn d3e-primary",
+      title: "Generate the fragment in the chosen voice" }, "✚ Generate");
+    let timer = null;
+    generate.addEventListener("click", async () => {
+      const text = promptBox.value.trim();
+      if (!text) { status.className = "d3e-regen-err"; status.textContent = "The prompt is empty."; return; }
+      const speaker = Number(voiceBox.value);
+      const seed = seedBox.value.trim() === "" ? null : Math.max(0, Math.floor(Number(seedBox.value)));
+      generate.disabled = true;
+      dice.disabled = true;
+      result.replaceChildren();
+      let elapsed = 0;
+      status.className = "d3e-dim";
+      status.textContent = "Generating the fragment… 0:00";
+      timer = setInterval(() => { elapsed += 1; status.textContent = `Generating the fragment… ${fmt(elapsed)}`; }, 1000);
+      try {
+        const ref = (v.edits.speakers[String(speaker)] || {}).ref;
+        const data = await v.requestInsert({ take: v.takeName(), speaker, text, seed, at: posSeconds, hear_before: hearBox.checked, ref_voice: ref || null });
+        status.textContent = "";
+        const audio = el("audio", { controls: "controls" });
+        const url = v.viewUrl(data.audio.filename, data.audio.subfolder, data.audio.type);
+        audio.src = URL.createObjectURL(await (await fetch(url)).blob());
+        const apply = el("button", { class: "d3e-btn d3e-primary",
+          title: "Insert this fragment: the timeline shows it at once, and the node re-renders the audio",
+          onclick: async () => {
+            apply.disabled = true;
+            try {
+              // accepting moves the candidate out of the temp folder into output/drama3_regen, so the edit outlives restarts
+              if (v.acceptRegenerate) await v.acceptRegenerate(data.codes);
+              // recorded before the take is spliced, so the undo step holds the state before the fragment went in
+              v.change({ insertions: [...(v.edits.insertions || []),
+                { ...anchor, file: data.codes, text: data.text, speaker }] });
+              try {
+                await v.applyInsertLocally(posSeconds, { ...data, speaker });
+              } catch (err) {
+                console.warn("Drama 3 Editor: the timeline could not be spliced on the spot; the node re-run will show it.", err);
+              }
+              v.preserveHistory = true;   // the re-run below reloads the take; undo must survive the reload
+              v.apply();
+              this.toast("Fragment inserted — the timeline shows it now; the node re-renders the final audio");
+              this.closeInsert();
+            } catch (err) {
+              apply.disabled = false;
+              status.className = "d3e-regen-err";
+              status.textContent = err.message || "Could not insert the fragment.";
+            }
+          } }, "Apply");
+        result.replaceChildren(
+          el("div", {}, audio),
+          el("div", { class: "d3e-regen-row" },
+            el("small", { class: "d3e-dim" }, `Seed ${data.seed} · ${fmt(data.duration)} · ${v.voiceLabel(speaker)}'s voice`),
+            el("span", { class: "d3e-spacer" }), apply));
+      } catch (err) {
+        status.className = "d3e-regen-err";
+        status.textContent = err.message || "Generation failed.";
+      } finally {
+        clearInterval(timer);
+        timer = null;
+        generate.disabled = false;
+        dice.disabled = false;
+      }
+    });
+    this.insertEl = el("div", { class: "d3e-regen" },
+      el("div", { class: "d3e-regen-row" },
+        el("h4", {}, edge === "end" ? `Insert after line ${clip.line + 1}` : `Insert before line ${clip.line + 1}`),
+        el("span", { class: "d3e-spacer" }),
+        el("button", { class: "d3e-btn d3e-mini", title: "Close (Esc)", onclick: () => this.closeInsert() }, "✕")),
+      el("small", { class: "d3e-dim" },
+        "The model hears the closest segment of the chosen voice as the voice reference, so the fragment speaks in " +
+        "that voice. Generate, listen, apply — the fragment goes in at this point of the timeline."),
+      el("div", { class: "d3e-regen-row" }, el("span", { class: "d3e-dim" }, "Voice"), voiceBox),
+      promptBox,
+      el("label", { class: "d3e-hear-row", title: "Feed the segment before the insertion point back into the prompt as context, so the fragment continues its voice and pace" },
+        hearBox, el("span", {}, "Hear the segment before")),
+      el("div", { class: "d3e-regen-row" },
+        el("span", { class: "d3e-dim" }, "Seed"), seedBox, dice, el("span", { class: "d3e-spacer" }), generate),
+      status, result);
+    this.window.append(this.insertEl);
+    this.insertTimer = () => clearInterval(timer);
+    promptBox.focus();
+  }
+
+  closeInsert() {
+    this.insertTimer?.();
+    this.insertTimer = null;
+    this.insertEl?.remove();
+    this.insertEl = null;
+    this.window.focus();
+  }
+
+  // the split row's "Undo this one": when a generated fragment sits between the halves the split cannot simply
+  // rejoin, so the question below decides whether the fragment goes with it — the undo never leaves it orphaned
+  undoSplit(index) {
+    const v = this.view;
+    const split = (v.edits.splits || [])[index];
+    const between = split ? v.fragmentsBetween(split) : [];
+    if (!between.length) { v.removeEdit("splits", index); return; }
+    this.confirmSplitUndo(index, split, between);
+  }
+
+  // "Delete the split along with the generated segment?": Yes takes the split and the fragments out together,
+  // Cancel leaves the timeline exactly as it is
+  confirmSplitUndo(index, split, fragments) {
+    const v = this.view;
+    this.closeConfirm();
+    const many = fragments.length > 1;
+    this.confirmEl = el("div", { class: "d3e-regen" },
+      el("h4", {}, many ? "Delete the split along with the generated segments?"
+                        : "Delete the split along with the generated segment?"),
+      el("small", { class: "d3e-dim" },
+        many
+          ? `${fragments.length} fragments you generated sit between the halves. Undoing the split on its own would leave them behind; Yes removes them together with the split, Cancel keeps everything.`
+          : "A fragment you generated sits between the halves. Undoing the split on its own would leave it behind; Yes removes it together with the split, Cancel keeps everything."),
+      el("div", { class: "d3e-regen-row" },
+        el("span", { class: "d3e-spacer" }),
+        el("button", { class: "d3e-btn d3e-primary", title: "Remove the split and its generated fragment(s) in one undo step; the node re-renders the take",
+          onclick: () => {
+            v.removeSplitWithFragments(index, split, fragments);
+            this.closeConfirm();
+            this.toast(many ? "Split undone — the generated fragments went with it"
+                            : "Split undone — the generated fragment went with it");
+          } }, "Yes"),
+        el("button", { class: "d3e-btn", title: "Keep the split and the fragment as they are",
+          onclick: () => this.closeConfirm() }, "Cancel")));
+    this.window.append(this.confirmEl);
+  }
+
+  closeConfirm() {
+    this.confirmEl?.remove();
+    this.confirmEl = null;
+    this.window.focus();
+  }
+
+  // cut the line under the playhead in two, so a fragment can be generated between the halves
+  async splitUnderPlayhead() {
+    if (this.splitBusy) return;
+    const v = this.view;
+    if (!v.layout || !v.take) return;
+    const source = v.layout.toSource(v.player.position());
+    const lineIndex = v.take.analysis.lines.findIndex((l) => source > l.start + 0.02 && source < l.end - 0.02);
+    if (lineIndex < 0) {
+      this.toast("Put the playhead inside a line, away from its edges, then split again.", true);
+      return;
+    }
+    const entry = v.take.analysis.lines[lineIndex];
+    const orig = entry.orig ?? lineIndex;
+    if (orig === null) {
+      this.toast("This fragment was generated by you; split the lines around it instead.", true);
+      return;
+    }
+    // where the words divide: the boundary nearest the playhead when aligned, half the words otherwise
+    const words = (entry.tokens || []).filter((t) => t.spoken);
+    if (!words.length) {
+      this.toast("This line has no words to split.", true);
+      return;
+    }
+    let splitWord = words.findIndex((w) => w.end !== undefined && w.end > source);
+    if (splitWord < 0) splitWord = words.length;
+    if (splitWord === 0) splitWord = 1;
+    splitWord = Math.min(splitWord, words.length - 1);
+    // the line's style cues ([calm, precise]…) are not spoken words, so the halves must carry them over: the
+    // first half keeps them, or the prompt of the pieces that follow loses what the line had
+    const cues = (entry.text || "").match(/^\s*(?:\[[^\]]*\]\s*)+/);
+    const a = (cues ? cues[0].trim() + " " : "") + words.slice(0, splitWord).map((w) => w.text).join(" ");
+    const b = words.slice(splitWord).map((w) => w.text).join(" ");
+    this.splitBusy = true;
+    try {
+      v.change({ splits: [...(v.edits.splits || []), { line: orig, at: +source.toFixed(3), a, b }] });
+      await v.splitLocally(lineIndex, source, a, b);
+    } finally {
+      this.splitBusy = false;
+    }
+    this.toast("Line split in two — use the plus between the halves to generate a fragment there");
+  }
+
+  // check the whole timeline against its script in one run: Qwen3-ASR transcribes every line, the spoken words are
+  // compared with the script's bare words, and the lines that do not match come back for a manual fix
+  openCheck() {
+    const v = this.view;
+    if (!v.layout || !v.take) {
+      this.toast("Run the workflow first: the editor needs a take to check.", true);
+      return;
+    }
+    if (!v.requestCheck) return;
+    const lines = v.take.analysis.lines;
+    this.closeCheck();
+    const status = el("div", { class: "d3e-dim" });
+    const body = el("div", { style: "display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto" });
+    const runBtn = el("button", { class: "d3e-btn d3e-primary",
+      title: "Transcribe every line and compare it with the script — one run, then fix what it flags by hand" },
+      `🗣 Check all ${lines.length} lines`);
+    const run = async () => {
+      runBtn.disabled = true;
+      body.replaceChildren();
+      const results = [];
+      let done = 0, elapsed = 0;
+      status.className = "d3e-dim";
+      status.textContent = `Checking line 0 / ${lines.length}… 0:00`;
+      const timer = setInterval(() => { elapsed += 1; status.textContent = `Checking line ${done} / ${lines.length}… ${fmt(elapsed)}`; }, 1000);
+      try {
+        for (let i = 0; i < lines.length; i++) {
+          done = i + 1;
+          try {
+            results.push(await v.requestCheck({ take: v.takeName(), line: i }));
+          } catch (err) {
+            results.push({ line: i, error: err.message || "checking failed" });
+          }
+        }
+      } finally {
+        clearInterval(timer);
+      }
+      status.textContent = "";
+      runBtn.disabled = false;
+      this.renderCheckResults(results);
+    };
+    this.checkEl = el("div", { class: "d3e-regen" },
+      el("div", { class: "d3e-regen-row" },
+        el("h4", {}, "Check the timeline"),
+        el("span", { class: "d3e-spacer" }),
+        el("button", { class: "d3e-btn d3e-mini", title: "Close (Esc)", onclick: () => this.closeCheck() }, "✕")),
+      el("small", { class: "d3e-dim" },
+        "Qwen3-ASR listens to every line and compares what it hears with the script's bare words (tags are not spoken, " +
+        "so they do not count). One run flags the lines to fix by hand — regenerate, split, or insert a fragment."),
+      el("div", { class: "d3e-regen-row" }, runBtn),
+      status, body);
+    this.checkBody = body;
+    this.window.append(this.checkEl);
+    runBtn.addEventListener("click", run);
+    run();
+  }
+
+  renderCheckResults(results) {
+    const v = this.view;
+    const flagged = results.filter((r) => r.error || (r.missing && (r.missing.length || r.extra.length || r.repeated.length)));
+    const row = (r) => {
+      const line = v.take.analysis.lines[r.line] || {};
+      const goSource = () => { const t = v.layout.toEdited(line.start ?? 0); if (t !== null) v.seek(t, { keepPlaying: false }); };
+      const findings = [];
+      if (r.error) {
+        findings.push(el("div", { class: "d3e-regen-err" }, r.error));
+      } else {
+        if (r.missing.length) findings.push(el("div", { class: "d3e-warn" }, `Missed: ${r.missing.join(", ")}`));
+        if (r.extra.length) findings.push(el("div", { class: "d3e-warn" }, `Added: ${r.extra.join(", ")}`));
+        if (r.repeated.length) findings.push(el("div", { class: "d3e-warn" }, `Repeated: ${r.repeated.join(", ")}`));
+      }
+      return el("div", { class: "d3e-item" },
+        el("div", {},
+          el("b", {}, `Line ${(r.line ?? 0) + 1} · ${v.voiceLabel(line.speaker ?? 0)}`),
+          r.error ? null : el("span", { class: "d3e-dim" }, ` · coverage ${(r.ratio * 100).toFixed(0)}%`),
+          ...findings),
+        el("div", { class: "d3e-acts" },
+          el("button", { class: "d3e-btn d3e-mini", title: "Jump to this line", onclick: goSource }, "▶ Go"),
+          el("button", { class: "d3e-btn d3e-mini", title: "Regenerate this line in its own voice",
+            onclick: () => { this.closeCheck(); goSource(); this.openRegen(); } }, "⟳ Regen")));
+    };
+    this.checkBody.replaceChildren(
+      el("div", {}, el("b", {}, `Checked ${results.length} line${results.length === 1 ? "" : "s"}`),
+        flagged.length ? el("span", { class: "d3e-warn" }, ` · ${flagged.length} need${flagged.length === 1 ? "s" : ""} attention`)
+          : el("span", { class: "d3e-dim" }, " · every line matches its script")),
+      ...flagged.map(row),
+      flagged.length ? null : el("div", { class: "d3e-empty" }, "Nothing to fix: every line says what its script says."));
+  }
+
+  closeCheck() {
+    this.checkEl?.remove();
+    this.checkEl = null;
+    this.checkBody = null;
+    this.window.focus();
+  }
+
+  // the export's choices: tick what the editing suite should receive — the mix, the voice stems, the FCP XML. Where
+  // the zip lands is the browser's own Save As, raised when the export runs; no folder is typed or browsed here.
+  openExport() {
+    const v = this.view;
+    if (!v.layout || !v.take) {
+      this.toast("Run the workflow first: the editor needs a take to export.", true);
+      return;
+    }
+    this.closeExport();
+    const boxes = {};
+    const row = (key, label, hint) => {
+      const box = el("input", { type: "checkbox", checked: true, title: hint });
+      boxes[key] = box;
+      return el("label", { class: "d3e-hear-row", title: hint }, box, el("span", {}, label));
+    };
+    // the XML's timebase: Resolve reads <timebase> as the sequence's frame rate — never as the audio rate — so the
+    // export is timed in frames at the rate the editing project runs at
+    const rateBox = el("select", { title: "The XMEML timebase — Resolve reads <timebase> as the sequence's frame rate, " +
+      "so every clip's frames are timed at this rate; pick the frame rate of the editing project" });
+    for (const fps of [24, 25, 30, 48, 50, 60]) {
+      rateBox.append(el("option", { value: fps, selected: fps === 25 }, `${fps} fps`));
+    }
+    this.exportEl = el("div", { class: "d3e-regen" },
+      el("h4", {}, "Export the timeline"),
+      el("small", { class: "d3e-dim" }, "Tick what the editing suite should receive — it all goes into one zip, and the browser asks where to save it."),
+      row("mix", "Mix", "Every voice together, on one track"),
+      row("voices", "Voices (one stem per voice)", "Each voice on its own track, ready to mix"),
+      row("xml", "FCP XML", "The timeline in the dialect Resolve writes: one track per speaker, one clip per line, all pointing into the mix"),
+      el("div", { class: "d3e-hear-row" }, rateBox,
+        el("span", {}, "XML timebase — the frame rate the timeline is timed at")),
+      el("div", { class: "d3e-regen-row" },
+        el("span", { class: "d3e-spacer" }),
+        el("button", { class: "d3e-btn", title: "Close (Esc)", onclick: () => this.closeExport() }, "Cancel"),
+        el("button", { class: "d3e-btn d3e-primary", title: "Export the ticked parts as one zip through the browser's Save As",
+          onclick: () => {
+            const parts = {};
+            for (const [key, box] of Object.entries(boxes)) parts[key] = box.checked;
+            if (!Object.values(parts).some(Boolean)) { this.toast("Tick at least one part to export.", true); return; }
+            this.closeExport();
+            this.runExport(parts, parseInt(rateBox.value, 10) || 25);
+          } }, "⇩ Export")));
+    this.window.append(this.exportEl);
+  }
+
+  closeExport() {
+    clearTimeout(this.exportTimer);
+    this.exportTimer = null;
+    this.exportDismissed = true;
+    this.exportHidden = false;
+    this.exportEl?.remove();
+    this.exportEl = null;
+    this.window.focus();
+  }
+
+  // hand the ticked timeline to an editing suite as one zip. The browser's own Save As asks where it goes first, then
+  // the export runs as a server job — a progress bar shows which file is being rendered — and the finished zip is
+  // fetched from the server and written to the chosen place, or downloaded when the browser has no picker.
+  async runExport(parts, fps) {
+    const v = this.view;
+    if (!v.layout || !v.take || !v.requestExport) return;
+    // the picker must run inside the click itself; when the user closes it, nothing is exported
+    let handle = null;
+    if (window.showSaveFilePicker) {
+      try {
+        handle = await window.showSaveFilePicker({
+          suggestedName: `${v.takeName()}.zip`,
+          types: [{ description: "ZIP archive", accept: { "application/zip": ["zip"] } }],
+        });
+      } catch (err) {
+        if (err && err.name === "AbortError") return; // the Save As was closed — nothing to do
+      }
+    }
+    clearTimeout(this.exportTimer);
+    this.exportDismissed = false;
+    this.exportHidden = false;
+    const stage = el("small", { class: "d3e-dim" }, "Starting the export…");
+    const fill = el("div", { class: "d3e-prog-fill d3e-indet" });
+    this.exportEl = el("div", { class: "d3e-regen" },
+      el("h4", {}, "Exporting the timeline"), stage, el("div", { class: "d3e-prog" }, fill),
+      el("div", { class: "d3e-regen-row" }, el("span", { class: "d3e-spacer" }),
+        el("button", { class: "d3e-btn", title: "Hide the panel — the export keeps running and the result comes back",
+          onclick: () => { this.exportHidden = true; this.exportEl.remove(); } }, "Hide")));
+    this.window.append(this.exportEl);
+    // put the panel back on screen after a Hide, until the result brings it back by itself
+    const back = () => {
+      if (!this.exportDismissed && this.exportEl && !this.exportEl.isConnected && !this.exportHidden) this.window.append(this.exportEl);
+    };
+    let job;
+    try {
+      job = (await v.requestExport({ take: v.takeName(), edits: v.edits, parts, fps: fps || 25 })).job;
+    } catch (err) {
+      this.exportFail(err.message || "Export failed.", back);
+      return;
+    }
+    const poll = async () => {
+      if (this.exportDismissed) return;
+      back();
+      let s;
+      try { s = await v.requestExportStatus(job); }
+      catch (err) { this.exportFail(err.message || "Lost contact with the export.", back); return; }
+      if (s.result) { this.saveExport(job, s.result, handle, back); return; }
+      if (s.error) { this.exportFail(s.error, back); return; }
+      if (s.total) {
+        fill.classList.remove("d3e-indet");
+        fill.style.width = `${Math.round((100 * s.done) / s.total)}%`;
+        stage.textContent = `${s.stage} — ${s.done} of ${s.total} files`;
+      } else stage.textContent = s.stage;
+      this.exportTimer = setTimeout(poll, 500);
+    };
+    this.exportTimer = setTimeout(poll, 500);
+  }
+
+  // the job is done: fetch the zip and put it where the user wants — written into the handle the Save As handed back,
+  // or downloaded when the browser has no picker; the result panel stays until it is closed and says what was saved
+  async saveExport(job, result, handle, back) {
+    let blob;
+    try { blob = await this.view.requestExportZip(job); }
+    catch (err) { this.exportFail(err.message || "The export finished, but its zip could not be fetched.", back); return; }
+    try {
+      if (handle) {
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = el("a", { href: url, download: result.zip || "timeline.zip" });
+        link.style.display = "none";
+        this.window.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+    } catch (err) {
+      this.exportFail(`The export finished, but the zip could not be saved (${err.message || err}).`, back);
+      return;
+    }
+    this.exportDone(result, back);
+  }
+
+  // the result panel stays until it is closed: the zip's name and size, the file list — nothing is a guess
+  exportDone(result, back) {
+    this.exportHidden = false;
+    back();
+    const size = result.size || 0;
+    const sizeText = size >= 1048576 ? `${(size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
+    this.exportEl.replaceChildren(
+      el("h4", {}, "✔ Export saved"),
+      el("small", { class: "d3e-dim" }, `${fmt(result.duration)} of timeline — ${result.files.length} ` +
+        `file${result.files.length === 1 ? "" : "s"} in one zip (${sizeText})`),
+      el("div", { class: "d3e-path" }, result.zip || "timeline.zip"),
+      el("div", { class: "d3e-files" }, result.files.join(" · ")),
+      el("div", { class: "d3e-regen-row" }, el("span", { class: "d3e-spacer" }),
+        el("button", { class: "d3e-btn", onclick: () => this.closeExport() }, "Close")));
+    this.toast(`Export finished — ${result.files.length} file${result.files.length === 1 ? "" : "s"} in ${result.zip || "the zip"}.`);
+  }
+
+  exportFail(message, back) {
+    this.exportHidden = false;
+    back();
+    this.exportEl.replaceChildren(
+      el("h4", {}, "✖ Export failed"),
+      el("small", { class: "d3e-regen-err" }, message),
+      el("div", { class: "d3e-regen-row" }, el("span", { class: "d3e-spacer" }),
+        el("button", { class: "d3e-btn", onclick: () => this.closeExport() }, "Close")));
+    this.toast(`Export failed: ${message}`, true);
+  }
+
   renderChecks() {
     const v = this.view;
     const e = v.edits;
@@ -1072,6 +2209,23 @@ class EditorWindow {
         [el("button", { class: "d3e-btn d3e-mini", onclick: (ev) => { ev.stopPropagation(); v.removeEdit("cuts", i); } }, "Undo this one")], go(Math.max(0, a - 0.5)))),
       ...e.inserts.map(([at, s], i) => row("+", "d3e-dim", `${s.toFixed(2)} s of silence at ${fmt(at)}`, "Added by you.",
         [el("button", { class: "d3e-btn d3e-mini", onclick: (ev) => { ev.stopPropagation(); v.removeEdit("inserts", i); } }, "Undo this one")], go(at))),
+      ...(e.replacements || []).map((r, i) => row("⟳", "d3e-dim", `Line ${(r.line ?? 0) + 1} regenerated`,
+        "Replaces that line on every run; it stays until you drop it.",
+        [el("button", { class: "d3e-btn d3e-mini", title: "Drop this regenerated segment",
+          onclick: (ev) => { ev.stopPropagation(); v.removeEdit("replacements", i); } }, "Undo this one")],
+        go(Math.max(0, v.take.lines.find((l) => l.orig === r.line)?.start ?? 0)))),
+      ...(e.splits || []).map((s, i) => row("✁", "d3e-dim", `Line ${(s.line ?? 0) + 1} split in two`,
+        "The halves stay as generated; a fragment can go between them.",
+        [el("button", { class: "d3e-btn d3e-mini", title: "Join the halves again",
+          onclick: (ev) => { ev.stopPropagation(); this.undoSplit(i); } }, "Undo this one")], go(s.at))),
+      ...(e.insertions || []).map((ins, i) => {
+        const anchorLine = ins.after < 0 ? null : v.take.lines.find((l) => l.orig === ins.after);
+        return row("✚", "d3e-dim", `${v.voiceLabel(ins.speaker ?? 0)} fragment inserted`,
+          "Generated by you; it stays until you drop it.",
+          [el("button", { class: "d3e-btn d3e-mini", title: "Drop this fragment",
+            onclick: (ev) => { ev.stopPropagation(); v.removeEdit("insertions", i); } }, "Undo this one")],
+          go(anchorLine ? anchorLine.end : 0));
+      }),
     ];
     this.checks.replaceChildren(...[
       el("div", { class: "d3e-step" }, `2 · Things to check (${items.length})`),
@@ -1109,15 +2263,55 @@ class EditorWindow {
     return Math.max(0, (clientX - rect.left - EditorWindow.PAD) / this.pxPerSecond());
   }
 
+  // the selection edge under a canvas x coordinate, so it can be dragged; null when the pointer is away from both
+  selectionEdgeAt(x) {
+    const sel = this.view.selection;
+    if (!sel || this.view.original) return null;
+    const pps = this.pxPerSecond();
+    if (Math.abs(x - (EditorWindow.PAD + sel[0] * pps)) <= 5) return "start";
+    if (Math.abs(x - (EditorWindow.PAD + sel[1] * pps)) <= 5) return "end";
+    return null;
+  }
+
+  // the green plus at a clip edge under the pointer, so a fragment can be generated there; null away from edges
+  plusAt(x, y) {
+    const v = this.view;
+    if (v.original || !v.layout || y <= EditorWindow.RULER) return null;
+    const pps = this.pxPerSecond();
+    const LANE = this.laneHeight();
+    const lanes = this.lanes();
+    for (const clip of this.clips()) {
+      const lane = v.oneTrack ? 0 : Math.max(0, v.take.speakers.indexOf(clip.speaker));
+      if (lane >= lanes.length) continue;
+      const cy = EditorWindow.RULER + lane * LANE + LANE / 2;
+      if (Math.abs(y - cy) > LANE / 2) continue;
+      const x0 = EditorWindow.PAD + clip.start * pps, x1 = EditorWindow.PAD + clip.end * pps;
+      if (Math.abs(x - x0) <= 7) return { clip, edge: "start", x: x0, y: cy };
+      if (Math.abs(x - x1) <= 7) return { clip, edge: "end", x: x1, y: cy };
+    }
+    return null;
+  }
+
   bindTimeline() {
     this.canvas.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
-      const t = this.timeAt(e.clientX);
       const rect = this.canvas.getBoundingClientRect();
+      const plus = this.plusAt(e.clientX - rect.left, e.clientY - rect.top);
+      if (plus) { this.openInsert(plus.clip, plus.edge); return; }
       const hit = this.hitPause(e.clientX - rect.left, e.clientY - rect.top);
       if (hit) { this.view.toggleKeep(hit.id); return; }
-      this.drag = { start: t, moved: false };
+      const t = this.timeAt(e.clientX);
+      const edge = this.selectionEdgeAt(e.clientX - rect.left);
+      this.drag = edge ? { resize: edge } : { start: t, moved: false };
       const move = (ev) => {
+        if (this.drag.resize) {
+          // dragging a selection edge: the other edge stays where it is, the dragged one follows the pointer
+          const now = Math.min(Math.max(this.timeAt(ev.clientX), 0), this.view.layout.duration);
+          const [a, b] = this.view.selection;
+          this.view.selection = this.drag.resize === "start" ? [Math.min(now, b), b] : [a, Math.max(now, a)];
+          this.update();
+          return;
+        }
         const now = this.timeAt(ev.clientX);
         if (Math.abs(now - this.drag.start) * this.pxPerSecond() > 3) this.drag.moved = true;
         if (this.drag.moved) {
@@ -1128,7 +2322,9 @@ class EditorWindow {
       const up = () => {
         window.removeEventListener("mousemove", move);
         window.removeEventListener("mouseup", up);
-        if (!this.drag.moved) { this.view.selection = null; this.view.seek(this.drag.start); }
+        // a plain click only moves the playhead: the selection is its own thing, it stays until Esc or a new drag
+        if (this.drag.resize) this.view.seek(this.view.selection[0], { keepPlaying: false });
+        else if (!this.drag.moved) this.view.seek(this.drag.start);
         else this.view.seek(this.view.selection[0], { keepPlaying: false });
         this.drag = null;
       };
@@ -1150,8 +2346,18 @@ class EditorWindow {
       const x = e.clientX - rect.left;
       const hit = this.hitPause(x, e.clientY - rect.top);
       const cut = hit ? null : this.cutsShown?.find((c) => Math.abs(c.x - x) <= 4);
-      this.canvas.style.cursor = hit ? "pointer" : "text";
-      this.canvas.title = hit ? this.describePause(hit) : cut ? `${cut.removed.toFixed(2)} s removed here` : "Click to move the playhead, drag to select";
+      const edge = hit ? null : this.selectionEdgeAt(x);
+      const plus = hit ? null : this.plusAt(x, e.clientY - rect.top);
+      const plusKey = plus ? `${plus.clip.line}:${plus.edge}` : null;
+      if (plusKey !== (this.hoverPlusKey ?? null)) {
+        this.hoverPlusKey = plusKey;
+        this.hoverPlus = plus;
+        this.drawTimeline();
+      }
+      this.canvas.style.cursor = plus || hit ? "pointer" : edge ? "ew-resize" : "text";
+      this.canvas.title = plus ? "Click to generate a fragment at this point"
+        : hit ? this.describePause(hit) : cut ? `${cut.removed.toFixed(2)} s removed here`
+        : edge ? "Drag to move this edge of the selection" : "Click to move the playhead, drag to select";
     });
   }
 
@@ -1203,6 +2409,9 @@ class EditorWindow {
     if (v.selection) {
       ctx.fillStyle = "rgba(90,130,220,.22)";
       ctx.fillRect(X(v.selection[0]), RULER, (v.selection[1] - v.selection[0]) * pps, height - RULER);
+      // handles on the edges, so the selection can be dragged back into shape
+      ctx.fillStyle = "#6f97e8";
+      for (const t of v.selection) ctx.fillRect(X(t) - 1.5, RULER + 2, 3, height - RULER - 4);
     }
     for (const item of v.layout.items) {
       if (!item.gap) continue;
@@ -1244,6 +2453,25 @@ class EditorWindow {
       for (const item of clip.items) {
         drawWaveform(ctx, v.take, item, X(item.start), X(item.end), top + 17, h - 19, muted ? "#55555f" : color, Math.max(left - 2, x0 + 1), Math.min(right + 2, x1 - 1));
       }
+    }
+    // the green plus where a new fragment can be generated, while the pointer hovers a clip edge
+    if (this.hoverPlus) {
+      const { x, y } = this.hoverPlus;
+      ctx.beginPath();
+      ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = "#2e7d4f";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#b2dfdb";
+      ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y);
+      ctx.lineTo(x + 4, y);
+      ctx.moveTo(x, y - 4);
+      ctx.lineTo(x, y + 4);
+      ctx.stroke();
     }
     // where audio was removed
     this.cutsShown = [];
@@ -1320,8 +2548,8 @@ class EditorWindow {
     this.foot.replaceChildren(...[
       el("span", {}, "Take ", el("b", {}, fmt(before)), " → with your edits ", el("b", {}, fmt(after)),
         ` (${after <= before ? "−" : "+"}${Math.abs(before - after).toFixed(1)} s) · ${take.lines.length} lines · ${take.speakers.length} voice${take.speakers.length > 1 ? "s" : ""}`),
-      sel ? el("span", {}, el("b", {}, `Selected ${fmt(sel[0])} – ${fmt(sel[1])}`), " · Delete cuts it, I adds silence, L loops it")
-        : el("span", {}, v.original ? "You are hearing the take as generated: press After for your edits." : "Click the tracks to move the playhead, drag to select."),
+      sel ? el("span", {}, el("b", {}, `Selected ${fmt(sel[0])} – ${fmt(sel[1])}`), " · Delete cuts it, drag its edges to adjust, I adds silence, L loops it")
+        : el("span", {}, v.original ? "You are hearing the take as generated: press After for your edits." : "Click the tracks to move the playhead, drag to select; X selects the fragment under the playhead, C cuts it."),
       el("span", { class: "d3e-spacer" }),
       take.analysis.aligned ? null : el("span", { class: "d3e-warn" }, "Connect Qwen3-ForcedAligner to the aligner input to follow each word."),
       key("#6d4c1f", "shortened"), key("#2e7d4f", "space added"), key("#ef5350", "removed")].filter(Boolean));
@@ -1354,6 +2582,15 @@ class EditorWindow {
     this.loopBtn.classList.toggle("d3e-on", v.loop);
     this.cutBtn.disabled = !v.selection || v.original;
     this.silenceBtn.disabled = v.original;
+    if (this.skippedShown !== v.regenSkipped) {
+      this.skippedShown = v.regenSkipped;
+      if (v.regenSkipped.length) {
+        const lines = v.regenSkipped.map((l) => l + 1).join(", ");
+        const many = v.regenSkipped.length > 1;
+        this.toast(`Regenerated segment${many ? "s" : ""} for line${many ? "s" : ""} ${lines} ${many ? "are" : "is"} gone — ` +
+          `regenerate ${many ? "them" : "it"} again.`, true);
+      }
+    }
     if (this.selectionShown !== v.selection || this.originalShown !== v.original || this.footFor !== v.plan) {
       this.selectionShown = v.selection;
       this.originalShown = v.original;

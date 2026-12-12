@@ -61,8 +61,11 @@ def load_qwen3_asr(path):
     operations = comfy.ops.pick_operations(torch.bfloat16, compute_dtype, load_device=load_device)
     model = Qwen3ASRModel(config, device=offload_device, dtype=torch.bfloat16, operations=operations)
     comfy.model_management.archive_model_dtypes(model)
-    patcher = comfy.model_patcher.CoreModelPatcher(model, load_device=load_device, offload_device=offload_device)
-    model.load_state_dict(state, strict=True, assign=patcher.is_dynamic())
+    # The legacy patcher, as the codec's is: under DynamicVRAM the weights would stay memory-mapped file
+    # slices streamed back from the checkpoint during the forward pass, and that reader failed mid-check
+    # ("hostbuf_file_reader_read failed"). ASR is small, so its weights load into memory outright.
+    patcher = comfy.model_patcher.ModelPatcher(model, load_device=load_device, offload_device=offload_device)
+    model.load_state_dict(state, strict=True)
     return Qwen3ASR(model, patcher, compute_dtype)
 
 
@@ -183,7 +186,10 @@ def transcribe(asr, waveform, sample_rate, language=None, context="", max_new_to
     for piece in split_long(prepare_audio(waveform.to(device), sample_rate)):
         features = log_mel(piece.to(device))
         ids = torch.tensor(prompt_ids(asr, context, language, audio_tokens(features.shape[-1])), device=device)
-        comfy.model_management.load_models_gpu([asr.patcher])
+        # a full load, not a lowvram split: the codec's and ASR's decode/forward are plain calls that touch every
+        # weight at once, and a partially-loaded model left weights on the CPU (or freed them during the unload that
+        # follows a failed partial load) — that access violation killed the process mid-check
+        comfy.model_management.load_models_gpu([asr.patcher], force_full_load=True)
         with comfy.model_management.cuda_device_context(device):
             embeds = model.decoder.model.embed_tokens(ids, out_dtype=asr.compute_dtype)
             embeds[ids == AUDIO_PAD] = model.audio_tower(features.to(asr.compute_dtype))

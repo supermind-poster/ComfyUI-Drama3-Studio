@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drama 3 Studio</title>
+<link rel="stylesheet" href="/drama3/static/app.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand" title="Fish Audio Drama 3 · standalone studio">🎙️ Drama 3 Studio</div>
+  <div class="proj-box">
+    <select id="project-select" title="Project: everything lives in output/drama3_project/&lt;name&gt;"></select>
+    <button id="btn-new-project" class="btn" title="New project: output/drama3_project/&lt;name&gt;">＋ Project</button>
+    <button id="btn-refresh" class="btn" title="Rescan the drama3_project folder — reload the project list and the open project if something is missing">⟳ Refresh</button>
+  </div>
+  <div class="spacer"></div>
+  <div id="global-busy" class="busy" hidden><span id="busy-text"></span><span id="busy-bar" class="busy-bar" hidden><span id="busy-bar-fill"></span></span><button id="busy-cancel" class="btn mini danger" title="Stop the running job">✕ Cancel</button></div>
+  <button id="model-toggle" class="btn" title="Load or unload the models" hidden></button>
+  <button id="model-status" class="model-status" title="Model status — open the Project tab"></button>
+</header>
+<nav id="tabs"></nav>
+<main id="main"></main>
+<div id="modal-root"></div>
+<div id="toast" class="toast" hidden></div>
+<script type="module" src="/drama3/static/app.js"></script>
+</body>
+</html>

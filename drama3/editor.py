@@ -7,6 +7,7 @@ removing its middle, so the decay of the last word and the breath before the nex
 own range, so lines that run into each other get room and long gaps between speakers are tightened.
 """
 import bisect
+import difflib
 import json
 import re
 
@@ -26,6 +27,12 @@ DEFAULTS = {
     "pause_longer": 0.75, "pause_to": 0.75,
     "gap_min": 0.3, "gap_max": 1.0,
     "keep": [], "cuts": [], "inserts": [],
+    # lines regenerated in the editor: {"line", "file", "text"}, spliced into the codes when the node runs
+    "replacements": [],
+    # lines cut in two in the editor: {"line", "at", "a", "b"}, the two halves' texts
+    "splits": [],
+    # generated fragments inserted in the editor: {"at", "file", "text", "speaker"}
+    "insertions": [],
     "speakers": {},
     "normalize": False,
 }
@@ -37,6 +44,36 @@ def parse_edits(text):
     if text:
         edits.update(json.loads(text))
     return edits
+
+
+def bare_text(text):
+    """The text as the voice speaks it: the tags the audio model does not voice are removed."""
+    return NOT_SPOKEN.sub(" ", text)
+
+
+def spoken_words(text):
+    """Comparable words of a text: lowercased, with the Russian ё folded into е (speech does not tell the two
+    letters apart), punctuation gone, empties dropped; tags are not words."""
+    return [word for word in re.findall(r"[\w']+", bare_text(text).lower().replace("ё", "е")) if word]
+
+
+def compare_spoken(expected, spoken):
+    """What the take got wrong on one line: script words the voice missed, words it added or repeated, and how much
+    of the script it covered. Both texts may carry tags; only the spoken words are compared. The very same letters
+    merely regrouped into different words are a spelling difference between the script and the ASR, not a miss or
+    an addition, so they cancel out."""
+    want, got = spoken_words(expected), spoken_words(spoken)
+    matcher = difflib.SequenceMatcher(None, want, got, autojunk=False)
+    missing, extra = [], []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "replace" and "".join(want[i1:i2]) == "".join(got[j1:j2]):
+            continue
+        if tag in ("delete", "replace"):
+            missing.extend(want[i1:i2])
+        if tag in ("insert", "replace"):
+            extra.extend(got[j1:j2])
+    repeated = [got[i] for i in range(1, len(got)) if got[i] == got[i - 1]]
+    return {"ratio": round(matcher.ratio(), 3), "missing": missing, "extra": extra, "repeated": repeated}
 
 
 def tokens(text):
@@ -63,7 +100,7 @@ def analyze(waveform, sample_rate, lines, aligner=None):
     power = waveform[:waveform.shape[-1] // step * step].reshape(-1, step).pow(2).mean(-1)
     envelope = [round(value, 1) for value in (10 * torch.log10(power + 1e-12)).tolist()]
     out = []
-    for line in lines:
+    for position, line in enumerate(lines):
         start, end = line["start"] * frame, line["end"] * frame
         line_tokens = tokens(line["text"])
         if aligner is not None and end > start:
@@ -75,7 +112,7 @@ def analyze(waveform, sample_rate, lines, aligner=None):
                 if units:
                     token["start"], token["end"] = round(start + units[0][1], 3), round(start + units[-1][2], 3)
         out.append({"speaker": line["speaker"], "chunk": line["chunk"], "start": round(start, 3), "end": round(end, 3),
-                    "text": line["text"], "tokens": line_tokens})
+                    "text": line["text"], "tokens": line_tokens, "orig": line.get("orig", position)})
     return {"sample_rate": sample_rate, "duration": round(waveform.shape[-1] / sample_rate, 3), "envelope_step": ENVELOPE_STEP,
             "envelope": envelope, "lines": out, "speakers": sorted({line["speaker"] for line in out}),
             "aligned": aligner is not None}
@@ -168,9 +205,11 @@ def cut_pieces(duration, removed, inserted, line_starts):
     return pieces
 
 
-def render(waveform, analysis, pieces, edits):
+def render(waveform, analysis, pieces, edits, only=None):
     """The edited take [samples]: source pieces with FADE ramps where they do not continue the previous one, silence for
-    gaps, each speaker's gain and mute, then an optional peak normalization to -1 dBFS."""
+    gaps, each speaker's gain and mute, then an optional peak normalization to -1 dBFS. `only` is a speaker's number;
+    with it, every other speaker's pieces come out silent and the normalization is left out, so a single voice can be
+    handed downstream on its own."""
     rate = analysis["sample_rate"]
     lines = analysis["lines"]
     fade = max(1, int(FADE * rate))
@@ -184,8 +223,11 @@ def render(waveform, analysis, pieces, edits):
             out.append(torch.zeros(int(round(piece["gap"] * rate))))
             continue
         a, b = int(round(piece["src"][0] * rate)), int(round(piece["src"][1] * rate))
-        audio = waveform[a:b].clone()
         speaker = lines[piece["line"]]["speaker"] if piece["line"] is not None and lines else 0
+        if only is not None and speaker != only:
+            out.append(torch.zeros(b - a))
+            continue
+        audio = waveform[a:b].clone()
         setting = edits["speakers"].get(str(speaker), {})
         if setting.get("mute"):
             audio.zero_()
@@ -198,7 +240,7 @@ def render(waveform, analysis, pieces, edits):
                 audio[-fade:] *= torch.linspace(1, 0, fade)
         out.append(audio)
     result = torch.cat(out) if out else torch.zeros(1)
-    if edits["normalize"]:
+    if edits["normalize"] and only is None:
         peak = result.abs().max().item()
         if peak > 0:
             result = result * (10 ** (-1 / 20) / peak)

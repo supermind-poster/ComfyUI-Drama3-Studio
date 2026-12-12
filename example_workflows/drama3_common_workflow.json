@@ -1,0 +1,2104 @@
+{
+  "id": "82e2926c-00f6-40d6-b9e0-0754c41dea11",
+  "revision": 0,
+  "last_node_id": 171,
+  "last_link_id": 417,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MarkdownNote",
+      "pos": [
+        1780,
+        -2340
+      ],
+      "size": [
+        560,
+        470
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "widgets_values": [
+        "## Fish Audio Drama 3 · text to speech (no voice)\n\n**Files**\n\n| File | Folder |\n|---|---|\n| drama3_fp8experts_bf16.safetensors (38.6 GB, the original FP8 experts)<br>or drama3_int8experts_bf16.safetensors (38.7 GB, faster on cards under 24 GB)<br>or drama3_w6a8experts_bf16.safetensors (32.7 GB)<br>or drama3_w4a8experts_bf16.safetensors (24.6 GB, falls silent more often) | models/diffusion_models |\n| drama3_codec.safetensors | models/vae |\n\nDownload them from [Drama-3-ComfyUI](https://huggingface.co/PedroMarinhoDev/Drama-3-ComfyUI).\n\n**How to use:** write your text in **Drama 3 Generate**; cues such as [sighs], [laughs] or [whispers] go where the sound should be. Without a voice the model invents one, a different one for each seed.\n\n**Good to know:** without a voice the model often makes a short sound and then falls silent; the generator stops such a take, cuts the silence and prints a warning in the console. Queue again for a new seed. Temperature 1.0, top_p 0.9 and top_k 0 (no cap) are the defaults of Fish Audio's Drama 3 Space; top_k 30 and lower values stall more often. For a voice you can keep, use the **Drama3 voice clone** workflow.\n\n**Speed:** experts in RAM, about 20-25 ms per frame on an RTX 3090 or 4090 (46 ms is real time); the first run also loads the file."
+      ],
+      "widgets_values_named": {
+        "text": "## Fish Audio Drama 3 · text to speech (no voice)\n\n**Files**\n\n| File | Folder |\n|---|---|\n| drama3_fp8experts_bf16.safetensors (38.6 GB, the original FP8 experts)<br>or drama3_int8experts_bf16.safetensors (38.7 GB, faster on cards under 24 GB)<br>or drama3_w6a8experts_bf16.safetensors (32.7 GB)<br>or drama3_w4a8experts_bf16.safetensors (24.6 GB, falls silent more often) | models/diffusion_models |\n| drama3_codec.safetensors | models/vae |\n\nDownload them from [Drama-3-ComfyUI](https://huggingface.co/PedroMarinhoDev/Drama-3-ComfyUI).\n\n**How to use:** write your text in **Drama 3 Generate**; cues such as [sighs], [laughs] or [whispers] go where the sound should be. Without a voice the model invents one, a different one for each seed.\n\n**Good to know:** without a voice the model often makes a short sound and then falls silent; the generator stops such a take, cuts the silence and prints a warning in the console. Queue again for a new seed. Temperature 1.0, top_p 0.9 and top_k 0 (no cap) are the defaults of Fish Audio's Drama 3 Space; top_k 30 and lower values stall more often. For a voice you can keep, use the **Drama3 voice clone** workflow.\n\n**Speed:** experts in RAM, about 20-25 ms per frame on an RTX 3090 or 4090 (46 ms is real time); the first run also loads the file."
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 2,
+      "type": "Drama3Loader",
+      "pos": [
+        2390,
+        -820
+      ],
+      "size": [
+        360,
+        190
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "showAdvanced": true,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3Loader",
+        "aux_id": "PedroMarinhoDev/ComfyUI-Drama3"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DRAMA3_MODEL",
+          "type": "DRAMA3_MODEL",
+          "links": [
+            399
+          ]
+        }
+      ],
+      "widgets_values": [
+        "drama3_w4a8experts_bf16.safetensors",
+        "in RAM",
+        0,
+        "none",
+        0,
+        true
+      ],
+      "widgets_values_named": {
+        "model_name": "drama3_w4a8experts_bf16.safetensors",
+        "experts": "in RAM",
+        "expert_cache_gb": 0,
+        "second_gpu": "none",
+        "split_layer": 0,
+        "pin_experts": true
+      }
+    },
+    {
+      "id": 3,
+      "type": "Drama3CodecLoader",
+      "pos": [
+        3630,
+        -810
+      ],
+      "size": [
+        310,
+        70
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3CodecLoader",
+        "aux_id": "PedroMarinhoDev/ComfyUI-Drama3"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DRAMA3_CODEC",
+          "type": "DRAMA3_CODEC",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "drama3_codec.safetensors"
+      ],
+      "widgets_values_named": {
+        "codec_name": "drama3_codec.safetensors"
+      }
+    },
+    {
+      "id": 5,
+      "type": "Drama3Decode",
+      "pos": [
+        3630,
+        -690
+      ],
+      "size": [
+        310,
+        90
+      ],
+      "flags": {},
+      "order": 30,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3Decode",
+        "aux_id": "PedroMarinhoDev/ComfyUI-Drama3"
+      },
+      "inputs": [
+        {
+          "name": "codec",
+          "type": "DRAMA3_CODEC",
+          "link": 2
+        },
+        {
+          "name": "codes",
+          "type": "DRAMA3_CODES",
+          "link": 416
+        }
+      ],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            326
+          ]
+        }
+      ],
+      "widgets_values": [
+        true
+      ],
+      "widgets_values_named": {
+        "shorten_long_pauses": true
+      }
+    },
+    {
+      "id": 27,
+      "type": "Drama3Editor",
+      "pos": [
+        2810,
+        70
+      ],
+      "size": [
+        570,
+        550
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3Editor",
+        "drama3_editor": {
+          "audio": "d6b6f85de7de9106_aligned.wav",
+          "analysis": "d6b6f85de7de9106_aligned.json",
+          "subfolder": "drama3_editor",
+          "type": "temp"
+        },
+        "drama3_voices": [
+          {
+            "speaker": 0,
+            "name": ""
+          },
+          {
+            "speaker": 1,
+            "name": ""
+          },
+          {
+            "speaker": 2,
+            "name": ""
+          }
+        ],
+        "drama3_regen": false
+      },
+      "inputs": [
+        {
+          "name": "codec",
+          "type": "DRAMA3_CODEC",
+          "link": 321
+        },
+        {
+          "name": "codes",
+          "type": "DRAMA3_CODES",
+          "link": 47
+        },
+        {
+          "name": "aligner",
+          "shape": 7,
+          "type": "QWEN3_ASR_MODEL",
+          "link": 44
+        },
+        {
+          "name": "model",
+          "shape": 7,
+          "type": "DRAMA3_MODEL",
+          "link": null
+        },
+        {
+          "name": "asr",
+          "shape": 7,
+          "type": "QWEN3_ASR_MODEL",
+          "link": 396
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Timeline",
+          "type": "AUDIO",
+          "links": [
+            46
+          ]
+        },
+        {
+          "label": "Voice 0",
+          "name": "Voice 0",
+          "type": "AUDIO",
+          "links": [
+            286
+          ]
+        },
+        {
+          "label": "Voice 1",
+          "name": "voice_1",
+          "type": "AUDIO",
+          "links": [
+            287
+          ]
+        },
+        {
+          "label": "Voice 2",
+          "name": "voice_2",
+          "type": "AUDIO",
+          "links": [
+            288
+          ]
+        }
+      ],
+      "widgets_values": [
+        "{\"threshold_db\":-50,\"trim_start\":true,\"lead\":0.05,\"trim_end\":true,\"tail\":0.15,\"pause_longer\":0.75,\"pause_to\":0.75,\"gap_min\":0.3,\"gap_max\":1,\"keep\":[],\"cuts\":[],\"inserts\":[],\"replacements\":[],\"speakers\":{\"0\":{\"mute\":false,\"ref\":\"\"},\"1\":{\"mute\":false,\"name\":\"\",\"ref\":\"\"},\"2\":{\"mute\":false},\"4\":{\"name\":\"\"}},\"normalize\":false,\"splits\":[],\"insertions\":[]}"
+      ],
+      "widgets_values_named": {
+        "edits": "{\"threshold_db\":-50,\"trim_start\":true,\"lead\":0.05,\"trim_end\":true,\"tail\":0.15,\"pause_longer\":0.75,\"pause_to\":0.75,\"gap_min\":0.3,\"gap_max\":1,\"keep\":[],\"cuts\":[],\"inserts\":[],\"replacements\":[],\"speakers\":{\"0\":{\"mute\":false,\"ref\":\"\"},\"1\":{\"mute\":false,\"name\":\"\",\"ref\":\"\"},\"2\":{\"mute\":false},\"4\":{\"name\":\"\"}},\"normalize\":false,\"splits\":[],\"insertions\":[]}"
+      }
+    },
+    {
+      "id": 28,
+      "type": "Qwen3ASRLoader",
+      "pos": [
+        2380,
+        310
+      ],
+      "size": [
+        390,
+        70
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Qwen3ASRLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "QWEN3_ASR_MODEL",
+          "type": "QWEN3_ASR_MODEL",
+          "links": [
+            44
+          ]
+        }
+      ],
+      "widgets_values": [
+        "qwen3_forced_aligner_0.6b_bf16.safetensors"
+      ],
+      "widgets_values_named": {
+        "model_name": "qwen3_forced_aligner_0.6b_bf16.safetensors"
+      }
+    },
+    {
+      "id": 29,
+      "type": "Drama3SaveCodes",
+      "pos": [
+        3630,
+        -550
+      ],
+      "size": [
+        310,
+        80
+      ],
+      "flags": {},
+      "order": 31,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3SaveCodes"
+      },
+      "inputs": [
+        {
+          "name": "codes",
+          "type": "DRAMA3_CODES",
+          "link": 417
+        }
+      ],
+      "outputs": [],
+      "widgets_values": [
+        "drama3/take"
+      ],
+      "widgets_values_named": {
+        "name": "drama3/take"
+      }
+    },
+    {
+      "id": 32,
+      "type": "Drama3EncodeVoice",
+      "pos": [
+        2950,
+        -2000
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3EncodeVoice"
+      },
+      "inputs": [
+        {
+          "name": "codec",
+          "type": "DRAMA3_CODEC",
+          "link": 327
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 324
+        },
+        {
+          "name": "transcript",
+          "type": "STRING",
+          "widget": {
+            "name": "transcript"
+          },
+          "link": 330
+        },
+        {
+          "name": "model",
+          "shape": 7,
+          "type": "DRAMA3_MODEL",
+          "link": 390
+        }
+      ],
+      "outputs": [
+        {
+          "name": "DRAMA3_VOICE",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            325
+          ]
+        }
+      ],
+      "widgets_values": [
+        "",
+        506537197974685,
+        "randomize"
+      ],
+      "widgets_values_named": {
+        "transcript": "",
+        "seed": 506537197974685,
+        "control_after_generate": "randomize"
+      }
+    },
+    {
+      "id": 33,
+      "type": "SaveAudioAdvanced",
+      "pos": [
+        3420,
+        50
+      ],
+      "size": [
+        590,
+        136
+      ],
+      "flags": {},
+      "order": 23,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "SaveAudioAdvanced"
+      },
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 46
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "audio/ComfyUI",
+        "flac"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "audio/ComfyUI",
+        "format": "flac"
+      }
+    },
+    {
+      "id": 34,
+      "type": "Drama3LoadCodes",
+      "pos": [
+        2390,
+        190
+      ],
+      "size": [
+        330,
+        70
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3LoadCodes"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DRAMA3_CODES",
+          "type": "DRAMA3_CODES",
+          "links": [
+            47
+          ]
+        }
+      ],
+      "widgets_values": [
+        "drama3\\take_00001_.safetensors"
+      ],
+      "widgets_values_named": {
+        "codes": "drama3\\take_00001_.safetensors"
+      }
+    },
+    {
+      "id": 101,
+      "type": "SaveAudioAdvanced",
+      "pos": [
+        3420,
+        250
+      ],
+      "size": [
+        590,
+        136
+      ],
+      "flags": {},
+      "order": 24,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "SaveAudioAdvanced"
+      },
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 286
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "audio/ComfyUI",
+        "flac"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "audio/ComfyUI",
+        "format": "flac"
+      }
+    },
+    {
+      "id": 102,
+      "type": "SaveAudioAdvanced",
+      "pos": [
+        3420,
+        440
+      ],
+      "size": [
+        590,
+        136
+      ],
+      "flags": {},
+      "order": 25,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "SaveAudioAdvanced"
+      },
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 287
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "audio/ComfyUI",
+        "flac"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "audio/ComfyUI",
+        "format": "flac"
+      }
+    },
+    {
+      "id": 103,
+      "type": "SaveAudioAdvanced",
+      "pos": [
+        3420,
+        630
+      ],
+      "size": [
+        590,
+        136
+      ],
+      "flags": {},
+      "order": 26,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "SaveAudioAdvanced"
+      },
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 288
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "audio/ComfyUI",
+        "flac"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "audio/ComfyUI",
+        "format": "flac"
+      }
+    },
+    {
+      "id": 116,
+      "type": "PreviewAudio",
+      "pos": [
+        3450,
+        -1390
+      ],
+      "size": [
+        280,
+        130
+      ],
+      "flags": {},
+      "order": 27,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "PreviewAudio"
+      },
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 368
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 124,
+      "type": "Drama3CodecLoader",
+      "pos": [
+        2390,
+        70
+      ],
+      "size": [
+        360,
+        60
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3CodecLoader",
+        "aux_id": "PedroMarinhoDev/ComfyUI-Drama3"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DRAMA3_CODEC",
+          "type": "DRAMA3_CODEC",
+          "links": [
+            321
+          ]
+        }
+      ],
+      "widgets_values": [
+        "drama3_codec.safetensors"
+      ],
+      "widgets_values_named": {
+        "codec_name": "drama3_codec.safetensors"
+      }
+    },
+    {
+      "id": 125,
+      "type": "Drama3Loader",
+      "pos": [
+        2770,
+        -1640
+      ],
+      "size": [
+        400,
+        180
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "showAdvanced": false,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3Loader",
+        "aux_id": "PedroMarinhoDev/ComfyUI-Drama3"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DRAMA3_MODEL",
+          "type": "DRAMA3_MODEL",
+          "links": [
+            365
+          ]
+        }
+      ],
+      "widgets_values": [
+        "drama3_w4a8experts_bf16.safetensors",
+        "in RAM",
+        0,
+        "none",
+        0,
+        true
+      ],
+      "widgets_values_named": {
+        "model_name": "drama3_w4a8experts_bf16.safetensors",
+        "experts": "in RAM",
+        "expert_cache_gb": 0,
+        "second_gpu": "none",
+        "split_layer": 0,
+        "pin_experts": true
+      }
+    },
+    {
+      "id": 127,
+      "type": "LoadAudio",
+      "pos": [
+        2390,
+        -1920
+      ],
+      "size": [
+        270,
+        140
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "LoadAudio"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            324,
+            329
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Speaker 1.mp3",
+        ""
+      ],
+      "widgets_values_named": {
+        "audio": "Speaker 1.mp3",
+        "upload": ""
+      }
+    },
+    {
+      "id": 128,
+      "type": "Drama3SaveVoice",
+      "pos": [
+        3390,
+        -1990
+      ],
+      "size": [
+        270,
+        60
+      ],
+      "flags": {},
+      "order": 29,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3SaveVoice"
+      },
+      "inputs": [
+        {
+          "name": "voice",
+          "type": "DRAMA3_VOICE",
+          "link": 325
+        }
+      ],
+      "outputs": [],
+      "widgets_values": [
+        "drama3/voice"
+      ],
+      "widgets_values_named": {
+        "name": "drama3/voice"
+      }
+    },
+    {
+      "id": 129,
+      "type": "SaveAudioAdvanced",
+      "pos": [
+        3630,
+        -420
+      ],
+      "size": [
+        310,
+        136
+      ],
+      "flags": {},
+      "order": 32,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "SaveAudioAdvanced"
+      },
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 326
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "drama3/drama3_tts",
+        "flac"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "drama3/drama3_tts",
+        "format": "flac"
+      }
+    },
+    {
+      "id": 130,
+      "type": "Drama3CodecLoader",
+      "pos": [
+        2390,
+        -2290
+      ],
+      "size": [
+        310,
+        70
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3CodecLoader",
+        "aux_id": "PedroMarinhoDev/ComfyUI-Drama3"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DRAMA3_CODEC",
+          "type": "DRAMA3_CODEC",
+          "links": [
+            327
+          ]
+        }
+      ],
+      "widgets_values": [
+        "drama3_codec.safetensors"
+      ],
+      "widgets_values_named": {
+        "codec_name": "drama3_codec.safetensors"
+      }
+    },
+    {
+      "id": 131,
+      "type": "Qwen3ASRLoader",
+      "pos": [
+        2720,
+        -2290
+      ],
+      "size": [
+        270,
+        60
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Qwen3ASRLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "QWEN3_ASR_MODEL",
+          "type": "QWEN3_ASR_MODEL",
+          "links": [
+            328
+          ]
+        }
+      ],
+      "widgets_values": [
+        "qwen3_asr_1.7b_bf16.safetensors"
+      ],
+      "widgets_values_named": {
+        "model_name": "qwen3_asr_1.7b_bf16.safetensors"
+      }
+    },
+    {
+      "id": 132,
+      "type": "Qwen3ASRTranscribe",
+      "pos": [
+        3010,
+        -2290
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Qwen3ASRTranscribe"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "QWEN3_ASR_MODEL",
+          "link": 328
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 329
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "STRING",
+          "links": [
+            330
+          ]
+        },
+        {
+          "name": "language",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "auto",
+        "",
+        4096
+      ],
+      "widgets_values_named": {
+        "language": "auto",
+        "context": "",
+        "max_new_tokens": 4096
+      }
+    },
+    {
+      "id": 150,
+      "type": "Drama3CodecLoader",
+      "pos": [
+        2390,
+        -1520
+      ],
+      "size": [
+        330,
+        70
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3CodecLoader",
+        "aux_id": "PedroMarinhoDev/ComfyUI-Drama3"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DRAMA3_CODEC",
+          "type": "DRAMA3_CODEC",
+          "links": [
+            366
+          ]
+        }
+      ],
+      "widgets_values": [
+        "drama3_codec.safetensors"
+      ],
+      "widgets_values_named": {
+        "codec_name": "drama3_codec.safetensors"
+      }
+    },
+    {
+      "id": 151,
+      "type": "Drama3SaveVoice",
+      "pos": [
+        3460,
+        -1150
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "flags": {},
+      "order": 28,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3SaveVoice"
+      },
+      "inputs": [
+        {
+          "name": "voice",
+          "type": "DRAMA3_VOICE",
+          "link": 369
+        }
+      ],
+      "outputs": [],
+      "widgets_values": [
+        "drama3/voice"
+      ],
+      "widgets_values_named": {
+        "name": "drama3/voice"
+      }
+    },
+    {
+      "id": 152,
+      "type": "Drama3GenerateVoice",
+      "pos": [
+        3010,
+        -1390
+      ],
+      "size": [
+        400,
+        320
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "showAdvanced": false,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3GenerateVoice"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "DRAMA3_MODEL",
+          "link": 365
+        },
+        {
+          "name": "codec",
+          "type": "DRAMA3_CODEC",
+          "link": 366
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 398
+        },
+        {
+          "name": "voices",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "name": "voices.voice0",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            368
+          ]
+        },
+        {
+          "name": "DRAMA3_VOICE",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            369
+          ]
+        }
+      ],
+      "widgets_values": [
+        "",
+        633578141748989,
+        "randomize",
+        1,
+        0.9,
+        0,
+        0
+      ],
+      "widgets_values_named": {
+        "prompt": "",
+        "seed": 633578141748989,
+        "control_after_generate": "randomize",
+        "temperature": 1,
+        "top_p": 0.9,
+        "top_k": 0,
+        "max_frames": 0
+      }
+    },
+    {
+      "id": 154,
+      "type": "Drama3VoiceLoader",
+      "pos": [
+        2380,
+        -530
+      ],
+      "size": [
+        470,
+        390
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3VoiceLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "voices",
+          "type": "DRAMA3_VOICES",
+          "links": [
+            370
+          ]
+        }
+      ],
+      "widgets_values": [
+        "[\"drama3\\\\voice_00003_.safetensors\",\"drama3\\\\voice_00003_.safetensors\",\"drama3\\\\voice_00003_.safetensors\",null,null,null,null,null,null,null,null,null,null,null,null,null]"
+      ],
+      "widgets_values_named": {
+        "voices": "[\"drama3\\\\voice_00003_.safetensors\",\"drama3\\\\voice_00003_.safetensors\",\"drama3\\\\voice_00003_.safetensors\",null,null,null,null,null,null,null,null,null,null,null,null,null]"
+      }
+    },
+    {
+      "id": 155,
+      "type": "Drama3VoiceSplitter",
+      "pos": [
+        2890,
+        -790
+      ],
+      "size": [
+        190,
+        330
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3VoiceSplitter"
+      },
+      "inputs": [
+        {
+          "name": "voices",
+          "type": "DRAMA3_VOICES",
+          "link": 370
+        }
+      ],
+      "outputs": [
+        {
+          "name": "voice 0",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            400
+          ]
+        },
+        {
+          "name": "voice 1",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            401
+          ]
+        },
+        {
+          "name": "voice 2",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            402
+          ]
+        },
+        {
+          "name": "voice 3",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            403
+          ]
+        },
+        {
+          "name": "voice 4",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            404
+          ]
+        },
+        {
+          "name": "voice 5",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            405
+          ]
+        },
+        {
+          "name": "voice 6",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            406
+          ]
+        },
+        {
+          "name": "voice 7",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            407
+          ]
+        },
+        {
+          "name": "voice 8",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            408
+          ]
+        },
+        {
+          "name": "voice 9",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            409
+          ]
+        },
+        {
+          "name": "voice 10",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            410
+          ]
+        },
+        {
+          "name": "voice 11",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            411
+          ]
+        },
+        {
+          "name": "voice 12",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            412
+          ]
+        },
+        {
+          "name": "voice 13",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            413
+          ]
+        },
+        {
+          "name": "voice 14",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            414
+          ]
+        },
+        {
+          "name": "voice 15",
+          "type": "DRAMA3_VOICE",
+          "links": [
+            415
+          ]
+        }
+      ]
+    },
+    {
+      "id": 158,
+      "type": "Drama3Loader",
+      "pos": [
+        2390,
+        -2160
+      ],
+      "size": [
+        410,
+        180
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "showAdvanced": false,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3Loader",
+        "aux_id": "PedroMarinhoDev/ComfyUI-Drama3"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DRAMA3_MODEL",
+          "type": "DRAMA3_MODEL",
+          "links": [
+            390
+          ]
+        }
+      ],
+      "widgets_values": [
+        "drama3_w4a8experts_bf16.safetensors",
+        "in RAM",
+        0,
+        "none",
+        0,
+        true
+      ],
+      "widgets_values_named": {
+        "model_name": "drama3_w4a8experts_bf16.safetensors",
+        "experts": "in RAM",
+        "expert_cache_gb": 0,
+        "second_gpu": "none",
+        "split_layer": 0,
+        "pin_experts": true
+      }
+    },
+    {
+      "id": 159,
+      "type": "Drama3Loader",
+      "pos": [
+        2400,
+        460
+      ],
+      "size": [
+        360,
+        190
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "showAdvanced": true,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3Loader",
+        "aux_id": "PedroMarinhoDev/ComfyUI-Drama3"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "DRAMA3_MODEL",
+          "type": "DRAMA3_MODEL",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "drama3_w4a8experts_bf16.safetensors",
+        "in RAM",
+        0,
+        "none",
+        0,
+        true
+      ],
+      "widgets_values_named": {
+        "model_name": "drama3_w4a8experts_bf16.safetensors",
+        "experts": "in RAM",
+        "expert_cache_gb": 0,
+        "second_gpu": "none",
+        "split_layer": 0,
+        "pin_experts": true
+      }
+    },
+    {
+      "id": 162,
+      "type": "Qwen3ASRLoader",
+      "pos": [
+        2410,
+        750
+      ],
+      "size": [
+        270,
+        60
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Qwen3ASRLoader"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "QWEN3_ASR_MODEL",
+          "type": "QWEN3_ASR_MODEL",
+          "links": [
+            396
+          ]
+        }
+      ],
+      "widgets_values": [
+        "qwen3_asr_1.7b_bf16.safetensors"
+      ],
+      "widgets_values_named": {
+        "model_name": "qwen3_asr_1.7b_bf16.safetensors"
+      }
+    },
+    {
+      "id": 169,
+      "type": "Fast Groups Muter (rgthree)",
+      "pos": [
+        2100,
+        -1810
+      ],
+      "size": [
+        224.2857421875,
+        130
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "matchColors": "",
+        "matchTitle": "",
+        "showNav": true,
+        "showAllGraphs": true,
+        "sort": "position",
+        "customSortAlphabet": "",
+        "toggleRestriction": "default"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "OPT_CONNECTION",
+          "type": "*",
+          "links": []
+        }
+      ]
+    },
+    {
+      "id": 170,
+      "type": "Drama3VoiceDesigner",
+      "pos": [
+        2400,
+        -1390
+      ],
+      "size": [
+        560,
+        430
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3VoiceDesigner"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            398
+          ]
+        }
+      ],
+      "widgets_values": [
+        "<|speaker:0|> [male voice, calm personality. Emotion: calm, moderately.] It's a quiet evening, and there is a certain peace in it.",
+        "male",
+        "English",
+        "calm",
+        "moderately",
+        "calm",
+        "normal",
+        "normal",
+        "",
+        "",
+        0
+      ],
+      "widgets_values_named": {
+        "prompt preview": "<|speaker:0|> [male voice, calm personality. Emotion: calm, moderately.] It's a quiet evening, and there is a certain peace in it.",
+        "gender": "male",
+        "language": "English",
+        "emotion": "calm",
+        "intensity": "moderately",
+        "character": "calm",
+        "timbre": "normal",
+        "pace": "normal",
+        "style": "",
+        "speech": "",
+        "speaker": 0
+      }
+    },
+    {
+      "id": 171,
+      "type": "Drama3Generate",
+      "pos": [
+        3170,
+        -810
+      ],
+      "size": [
+        390,
+        690
+      ],
+      "flags": {},
+      "order": 22,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "drama3",
+        "ver": "cb44d7cbbe80f51611153579df58da69ee9dc01f",
+        "Node name for S&R": "Drama3Generate"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "DRAMA3_MODEL",
+          "link": 399
+        },
+        {
+          "name": "voices",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "name": "voices.voice0",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 400
+        },
+        {
+          "name": "voices.voice1",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 401
+        },
+        {
+          "name": "voices.voice2",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 402
+        },
+        {
+          "name": "voices.voice3",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 403
+        },
+        {
+          "name": "voices.voice4",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 404
+        },
+        {
+          "name": "voices.voice5",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 405
+        },
+        {
+          "name": "voices.voice6",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 406
+        },
+        {
+          "name": "voices.voice7",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 407
+        },
+        {
+          "name": "voices.voice8",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 408
+        },
+        {
+          "name": "voices.voice9",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 409
+        },
+        {
+          "name": "voices.voice10",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 410
+        },
+        {
+          "name": "voices.voice11",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 411
+        },
+        {
+          "name": "voices.voice12",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 412
+        },
+        {
+          "name": "voices.voice13",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 413
+        },
+        {
+          "name": "voices.voice14",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 414
+        },
+        {
+          "name": "voices.voice15",
+          "shape": 7,
+          "type": "DRAMA3_VOICE",
+          "link": 415
+        }
+      ],
+      "outputs": [
+        {
+          "name": "DRAMA3_CODES",
+          "type": "DRAMA3_CODES",
+          "links": [
+            416,
+            417
+          ]
+        }
+      ],
+      "widgets_values": [
+        "<|speaker:0|>[man, warm, engaging, welcoming] Привет всем! [small laugh] Мы часто включаем анимацию, чтобы просто выключить голову, но многие культовые мультфильмы устроены так хитро, что в них вдруг проступает вполне взрослая психология. Лера, с чего вообще начинается этот эффект?",
+        413038349345402,
+        "randomize",
+        1,
+        0.9,
+        0,
+        0,
+        false,
+        "one take per line, hearing the line before",
+        0
+      ],
+      "widgets_values_named": {
+        "text": "<|speaker:0|>[man, warm, engaging, welcoming] Привет всем! [small laugh] Мы часто включаем анимацию, чтобы просто выключить голову, но многие культовые мультфильмы устроены так хитро, что в них вдруг проступает вполне взрослая психология. Лера, с чего вообще начинается этот эффект?",
+        "seed": 413038349345402,
+        "control_after_generate": "randomize",
+        "temperature": 1,
+        "top_p": 0.9,
+        "top_k": 0,
+        "max_frames": 0,
+        "split_long_text": false,
+        "speakers": "one take per line, hearing the line before",
+        "voice_guidance": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      2,
+      3,
+      0,
+      5,
+      0,
+      "DRAMA3_CODEC"
+    ],
+    [
+      44,
+      28,
+      0,
+      27,
+      2,
+      "QWEN3_ASR_MODEL"
+    ],
+    [
+      47,
+      34,
+      0,
+      27,
+      1,
+      "DRAMA3_CODES"
+    ],
+    [
+      321,
+      124,
+      0,
+      27,
+      0,
+      "DRAMA3_CODEC"
+    ],
+    [
+      324,
+      127,
+      0,
+      32,
+      1,
+      "AUDIO"
+    ],
+    [
+      325,
+      32,
+      0,
+      128,
+      0,
+      "DRAMA3_VOICE"
+    ],
+    [
+      327,
+      130,
+      0,
+      32,
+      0,
+      "DRAMA3_CODEC"
+    ],
+    [
+      328,
+      131,
+      0,
+      132,
+      0,
+      "QWEN3_ASR_MODEL"
+    ],
+    [
+      329,
+      127,
+      0,
+      132,
+      1,
+      "AUDIO"
+    ],
+    [
+      330,
+      132,
+      0,
+      32,
+      2,
+      "STRING"
+    ],
+    [
+      368,
+      152,
+      0,
+      116,
+      0,
+      "AUDIO"
+    ],
+    [
+      369,
+      152,
+      1,
+      151,
+      0,
+      "DRAMA3_VOICE"
+    ],
+    [
+      370,
+      154,
+      0,
+      155,
+      0,
+      "DRAMA3_VOICES"
+    ],
+    [
+      390,
+      158,
+      0,
+      32,
+      3,
+      "DRAMA3_MODEL"
+    ],
+    [
+      396,
+      162,
+      0,
+      27,
+      4,
+      "QWEN3_ASR_MODEL"
+    ],
+    [
+      365,
+      125,
+      0,
+      152,
+      0,
+      "DRAMA3_MODEL"
+    ],
+    [
+      366,
+      150,
+      0,
+      152,
+      1,
+      "DRAMA3_CODEC"
+    ],
+    [
+      46,
+      27,
+      0,
+      33,
+      0,
+      "AUDIO"
+    ],
+    [
+      286,
+      27,
+      1,
+      101,
+      0,
+      "AUDIO"
+    ],
+    [
+      287,
+      27,
+      2,
+      102,
+      0,
+      "AUDIO"
+    ],
+    [
+      288,
+      27,
+      3,
+      103,
+      0,
+      "AUDIO"
+    ],
+    [
+      326,
+      5,
+      0,
+      129,
+      0,
+      "AUDIO"
+    ],
+    [
+      398,
+      170,
+      0,
+      152,
+      2,
+      "STRING"
+    ],
+    [
+      399,
+      2,
+      0,
+      171,
+      0,
+      "DRAMA3_MODEL"
+    ],
+    [
+      400,
+      155,
+      0,
+      171,
+      2,
+      "DRAMA3_VOICE"
+    ],
+    [
+      401,
+      155,
+      1,
+      171,
+      3,
+      "DRAMA3_VOICE"
+    ],
+    [
+      402,
+      155,
+      2,
+      171,
+      4,
+      "DRAMA3_VOICE"
+    ],
+    [
+      403,
+      155,
+      3,
+      171,
+      5,
+      "DRAMA3_VOICE"
+    ],
+    [
+      404,
+      155,
+      4,
+      171,
+      6,
+      "DRAMA3_VOICE"
+    ],
+    [
+      405,
+      155,
+      5,
+      171,
+      7,
+      "DRAMA3_VOICE"
+    ],
+    [
+      406,
+      155,
+      6,
+      171,
+      8,
+      "DRAMA3_VOICE"
+    ],
+    [
+      407,
+      155,
+      7,
+      171,
+      9,
+      "DRAMA3_VOICE"
+    ],
+    [
+      408,
+      155,
+      8,
+      171,
+      10,
+      "DRAMA3_VOICE"
+    ],
+    [
+      409,
+      155,
+      9,
+      171,
+      11,
+      "DRAMA3_VOICE"
+    ],
+    [
+      410,
+      155,
+      10,
+      171,
+      12,
+      "DRAMA3_VOICE"
+    ],
+    [
+      411,
+      155,
+      11,
+      171,
+      13,
+      "DRAMA3_VOICE"
+    ],
+    [
+      412,
+      155,
+      12,
+      171,
+      14,
+      "DRAMA3_VOICE"
+    ],
+    [
+      413,
+      155,
+      13,
+      171,
+      15,
+      "DRAMA3_VOICE"
+    ],
+    [
+      414,
+      155,
+      14,
+      171,
+      16,
+      "DRAMA3_VOICE"
+    ],
+    [
+      415,
+      155,
+      15,
+      171,
+      17,
+      "DRAMA3_VOICE"
+    ],
+    [
+      416,
+      171,
+      0,
+      5,
+      1,
+      "DRAMA3_CODES"
+    ],
+    [
+      417,
+      171,
+      0,
+      29,
+      0,
+      "DRAMA3_CODES"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "Load Codes",
+      "bounding": [
+        2360,
+        -90,
+        1680,
+        980
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "Voice Design",
+      "bounding": [
+        2370,
+        -1740,
+        1400,
+        810
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "Voice Clone",
+      "bounding": [
+        2370,
+        -2370,
+        1300,
+        610
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "Main Generation",
+      "bounding": [
+        2360,
+        -910,
+        1670,
+        800
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1.1000000000000005,
+      "offset": [
+        -1761.295777921282,
+        2158.2968416539084
+      ]
+    },
+    "frontendVersion": "1.61.17",
+    "VHS_latentpreview": false,
+    "VHS_latentpreviewrate": 0,
+    "VHS_MetadataImage": true,
+    "VHS_KeepIntermediate": true
+  },
+  "version": 0.4,
+  "seed_widgets": {
+    "32": 1,
+    "152": 1,
+    "171": 1
+  }
+}
