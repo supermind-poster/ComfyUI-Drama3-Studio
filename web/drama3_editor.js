@@ -240,33 +240,40 @@ async function queueOnlyNode(app, node) {
 }
 
 
-// Dynamic voice outputs: the schema registers one timeline plus a ceiling of EDITOR_VOICES voice slots, but the node
-// only shows as many voice slots as the take actually has (at least one, so there is always a socket to grab); the
-// editor adds and removes the slots here, exactly like the MultiTrackAudio timeline does. A wired slot is never
-// removed, so links keep working. The backend always returns all registered slots; the extras are simply unused.
+// Dynamic voice outputs: the schema registers the transcription, the timeline and a ceiling of EDITOR_VOICES voice
+// slots, but the node only shows as many voice slots as the take actually has (at least one, so there is always a
+// socket to grab); the editor adds and removes the slots here, exactly like the MultiTrackAudio timeline does. The
+// voice slots are the node's last outputs — they grow and shrink at the end, so the fixed transcription and timeline
+// in front of them are never touched. A wired slot is never removed, so links keep working. The backend always
+// returns all registered slots; the extras are simply unused.
 const EDITOR_VOICES = 16; // matches EDITOR_VOICES in nodes.py
 
 function connectedVoiceSlots(node) {
   let m = 0;
-  (node.outputs || []).forEach((o, i) => {
-    if (i > 0 && (o.links?.length ?? 0) > 0) m = Math.max(m, i);
+  const outputs = node.outputs || [];
+  // the voice slots start at index 2, behind the transcription and the timeline; a connected slot at index i
+  // needs at least i - 1 slots for it to exist
+  outputs.forEach((o, i) => {
+    if (i > 1 && (o.links?.length ?? 0) > 0) m = Math.max(m, i - 1);
   });
   return m;
 }
 
 function syncVoices(node, voices) {
   voices = voices || [];
-  if (!node.outputs || node.outputs.length < 1) return;
+  if (!node.outputs || node.outputs.length < 2) return;
   const want = Math.min(Math.max(voices.length, connectedVoiceSlots(node), 1), EDITOR_VOICES);
-  while (node.outputs.length - 1 < want) node.addOutput(`voice_${node.outputs.length - 1}`, "AUDIO");
-  while (node.outputs.length - 1 > want) {
-    const last = node.outputs[node.outputs.length - 1];
-    if ((last.links?.length ?? 0) > 0) break; // never cut a connected output
+  // the voice slots are the outputs behind the transcription and the timeline; they grow and shrink at the
+  // node's end, the way the MultiTrackAudio timeline does, and never touch the two fixed outputs in front
+  while (node.outputs.length - 2 < want) node.addOutput(`voice_${node.outputs.length - 2}`, "AUDIO");
+  while (node.outputs.length - 2 > want) {
+    const slot = node.outputs[node.outputs.length - 1];
+    if ((slot.links?.length ?? 0) > 0) break; // never cut a connected output
     node.removeOutput(node.outputs.length - 1);
   }
-  for (let i = 1; i < node.outputs.length; i++) {
-    const voice = voices[i - 1];
-    node.outputs[i].label = voice ? (voice.name || `Voice ${voice.speaker}`) : `Voice ${i - 1}`;
+  for (let i = 2; i < node.outputs.length; i++) {
+    const voice = voices[i - 2];
+    node.outputs[i].label = voice ? (voice.name || `Voice ${voice.speaker}`) : `Voice ${i - 2}`;
   }
   node.setDirtyCanvas?.(true, true);
 }

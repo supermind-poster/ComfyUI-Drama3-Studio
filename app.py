@@ -50,7 +50,7 @@ from server import PromptServer
 from .drama3.audio import cut_at_pause, trim_edges, trim_pauses
 from .drama3.chunking import CHUNK_BYTES, CHUNK_MAX_SPEAKERS, chunk_lines, split_text
 from .drama3.codec import SAMPLE_RATE
-from .drama3.editor import DEFAULTS, analyze, compare_spoken, parse_edits, plan, render
+from .drama3.editor import DEFAULTS, analyze, compare_spoken, parse_edits, plan, render, transcript
 from .drama3.generate import generate, session_rows
 from .drama3.loader import load_codec, load_drama3
 from .drama3.prompt import (LINE_SEPARATOR, MAX_SPEAKER, SPEAKER_TAG, audio_rows, check_text,
@@ -1470,10 +1470,11 @@ def timeline_fingerprint(data):
 
 
 def chapter_export_entries(job, project, chapter, parts, fps=25, audio_format="wav"):
-    """The chapter's export content as (file name, bytes) pairs: the mix, the FCP XML and one stem per voice, per the
-    parts ticks — what the chapter's zip carries and what the whole-project export puts in the chapter's folder. An
-    export carries audio and the XML only: takes and project data are backed up, not exported. `fps` is the XML's
-    timebase — Resolve reads <timebase> as the sequence's frame rate, so the edit is timed in frames at this rate."""
+    """The chapter's export content as (file name, bytes) pairs: the mix, the FCP XML, one stem per voice and the
+    transcription, per the parts ticks — what the chapter's zip carries and what the whole-project export puts in the
+    chapter's folder. An export carries audio, the XML and the transcription only: takes and project data are backed
+    up, not exported. `fps` is the XML's timebase — Resolve reads <timebase> as the sequence's frame rate, so the edit
+    is timed in frames at this rate."""
     codec = MODELS["codec"]
     if codec is None:
         raise RuntimeError("the codec is not loaded — load the models in Project")
@@ -1499,9 +1500,9 @@ def chapter_export_entries(job, project, chapter, parts, fps=25, audio_format="w
     pieces = plan(analysis, settings)["pieces"]
     lines = analysis["lines"]
     speakers = analysis["speakers"][:nodes.EDITOR_VOICES]
-    want_mix, want_voices, want_xml = (bool(parts.get(key, True)) for key in ("mix", "voices", "xml"))
-    if not (want_mix or want_voices or want_xml):
-        raise ValueError("tick at least one export part: mix, voices or the FCP XML")
+    want_mix, want_voices, want_xml, want_txt = (bool(parts.get(key, True)) for key in ("mix", "voices", "xml", "txt"))
+    if not (want_mix or want_voices or want_xml or want_txt):
+        raise ValueError("tick at least one export part: mix, voices, the FCP XML or the transcription")
     need_mix = want_mix or want_xml
     job["stage"] = f"Exporting {chapter}"
     clips, duration, stem_samples, entries = [], 0.0, 0, []
@@ -1525,6 +1526,9 @@ def chapter_export_entries(job, project, chapter, parts, fps=25, audio_format="w
         entries.append((f"{chapter}_timeline.xml",
                         fcp_xml(data.get("name") or chapter, clips, duration,
                                 mix_name or f"{chapter}_mix.wav", fps).encode("utf-8")))
+    if want_txt:
+        # the transcription: one line per segment, [#number start-end] <speaker_N> the prompt, in seconds
+        entries.append((f"{chapter}_transcription.txt", transcript(analysis).encode("utf-8")))
     if want_voices:
         for speaker in speakers:
             stem = render(waveform, analysis, pieces, settings, only=speaker)
@@ -1551,10 +1555,11 @@ def free_export_name(project):
 
 def export_zip(job, project, chapters, parts, fps=25, audio_format="wav"):
     """One export operation as one zip: <project>_YYMMDD_HHMM.zip in the project's exports folder, written as a
-    .part beside its name and moved over only once it is whole. Every chapter carries its mix, its FCP XML and its
-    voice stems, named <chapter>_mix / <chapter>_timeline / <chapter>_speakerN and encoded to the project's audio
-    quality; a single chapter sits at the zip's root, several chapters each in their own <chapter> folder, with no
-    chapters/ wrapper. A chapter without a take has nothing to export and is left out."""
+    .part beside its name and moved over only once it is whole. Every chapter carries its mix, its FCP XML, its
+    voice stems and its transcription, named <chapter>_mix / <chapter>_timeline / <chapter>_speakerN /
+    <chapter>_transcription.txt and the audio encoded to the project's audio quality; a single chapter sits at the
+    zip's root, several chapters each in their own <chapter> folder, with no chapters/ wrapper. A chapter without a
+    take has nothing to export and is left out."""
     packed, skipped = [], []
     for chapter in chapters:
         if not load_chapter(project, chapter).get("base_take"):
@@ -2865,8 +2870,9 @@ def register_routes():
 
     @routes.post("/drama3/app/export")
     async def app_export(request):
-        """Export what the app ticks: one chapter's zip or the whole project's — the mix, one stem per voice and
-        the FCP XML, kept in the project's exports folder as <project>_<chapter>.zip, offered for download."""
+        """Export what the app ticks: one chapter's zip or the whole project's — the mix, one stem per voice, the FCP
+        XML and the transcription, kept in the project's exports folder as <project>_<chapter>.zip, offered for
+        download."""
         body = await request.json()
         try:
             project = safe_name(body.get("project") or "", "project name")

@@ -2205,11 +2205,11 @@ function renderExport(section) {
     el("h3", {}, "What to export"),
     el("div", { class: "hint" }, "Every export is one archive in output/drama3_project/<project>/exports named " +
       "<project>_YYMMDD_HHMM.zip - archives of earlier exports stay. Inside, each chapter carries " +
-      "<chapter>_mix, <chapter>_timeline and <chapter>_speakerN files: one chapter sits at the zip's root, " +
+      "<chapter>_mix, <chapter>_timeline, <chapter>_speakerN and <chapter>_transcription files: one chapter sits at the zip's root, " +
       "several chapters each in their own folder."),
     el("div", { class: "row" }, scope("selected", "Selected chapters (each in its own zip)", true), scope("project", "Whole project (one zip, a folder per chapter)")),
     chaptersBox,
-    el("div", { class: "row" }, partBox("mix", "Mix (mix.wav)"), partBox("voices", "Voices (one stem per voice)"), partBox("xml", "FCP XML (timeline.xml)")),
+    el("div", { class: "row" }, partBox("mix", "Mix (mix.wav)"), partBox("voices", "Voices (one stem per voice)"), partBox("xml", "FCP XML (timeline.xml)"), partBox("txt", "Transcription (txt)")),
     el("div", { class: "row small" }, el("span", {}, "XML timebase — the frame rate the timeline is timed at"), rateBox),
     estimate,
     el("div", { class: "row" }, exportButton),

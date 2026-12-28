@@ -33,7 +33,7 @@ from server import PromptServer
 
 from .drama3.audio import cut_at_pause, tidy_clip, trim_edges, trim_pauses
 from .drama3.chunking import CHUNK_BYTES, CHUNK_MAX_SPEAKERS, by_speaker, chunk_lines, split_text
-from .drama3.editor import DEFAULTS, analyze, compare_spoken, parse_edits, plan, render
+from .drama3.editor import DEFAULTS, analyze, compare_spoken, parse_edits, plan, render, transcript
 from .drama3.codec import DECODE_CONTEXT, DECODE_FRAME_BYTES, DECODE_WINDOW, FRAME_LENGTH, SAMPLE_RATE
 from .drama3.generate import generate, generate_lines, session_rows, unbatched
 from .drama3.loader import load_codec, load_drama3
@@ -1030,8 +1030,15 @@ class Drama3Editor(io.ComfyNode):
                 io.String.Input("edits", default="", optional=True, socketless=True, extra_dict={"hidden": True},
                                 tooltip="Settings and edits made in the editor (managed by the editor)."),
             ],
-            outputs=[io.Audio.Output(id="timeline", display_name="Timeline",
-                                     tooltip="The edited take: every voice together.")] + [
+            outputs=[
+                # first on purpose: the transcription is a fixed output and the voice slots behind it grow and
+                # shrink at the node's end, so neither the transcription nor the timeline is ever touched
+                io.String.Output(id="transcription", display_name="transcription",
+                                 tooltip="The take's transcription, one line per segment: [#number start-end] "
+                                         "<speaker_N> the segment's prompt, the times in seconds of the take."),
+                io.Audio.Output(id="timeline", display_name="Timeline",
+                                tooltip="The edited take: every voice together."),
+            ] + [
                 io.Audio.Output(id=f"voice_{i}", display_name=f"Voice {i}",
                                 tooltip="One voice's pieces with every other voice muted; named after the voice after a run. "
                                         "Unused slots are removed from the node once a take has been run.")
@@ -1060,7 +1067,9 @@ class Drama3Editor(io.ComfyNode):
         named = [{"speaker": s, "name": settings["speakers"].get(str(s), {}).get("name") or ""} for s in speakers]
         entry = save_preview(waveform, analysis, codes)
         remember_editor_take(entry["audio"][:-len(".wav")], model, codec, asr)
-        return io.NodeOutput(*audios, ui={"drama3_editor": [entry], "drama3_voices": named,
+        # the transcription rides out first, in the schema's order: one line per segment,
+        # [#number start-end] <speaker_N> the segment's prompt
+        return io.NodeOutput(transcript(analysis), *audios, ui={"drama3_editor": [entry], "drama3_voices": named,
                                           "drama3_regen": [model is not None], "drama3_regen_skipped": skipped})
 
 
@@ -1415,10 +1424,11 @@ if getattr(PromptServer, "instance", None) is not None:
     @PromptServer.instance.routes.post("/drama3/editor/export")
     async def editor_export(request):
         """Export the edited timeline for a nonlinear editor as one zip: the mix and, when wanted, one stem per voice —
-        uncompressed WAVs — and an FCP XML in the dialect Resolve writes: one track per speaker, one clip per line,
-        every clip a range of the single mix.wav beside it. The editor ticks its parts; where the zip lands is the
-        browser's own Save As's business. The export runs as a job — this answers with the job's id at once and the
-        editor polls export_status, so the render shows a progress bar instead of one long silent request."""
+        uncompressed WAVs — an FCP XML in the dialect Resolve writes (one track per speaker, one clip per line, every
+        clip a range of the single mix.wav beside it), and the transcription as a text file. The editor ticks its
+        parts; where the zip lands is the browser's own Save As's business. The export runs as a job — this answers
+        with the job's id at once and the editor polls export_status, so the render shows a progress bar instead of
+        one long silent request."""
         body = await request.json()
         take = os.path.basename(body.get("take") or "")
         entry = editor_entry(take)
@@ -1428,11 +1438,12 @@ if getattr(PromptServer, "instance", None) is not None:
         codes_path = os.path.join(EDITOR_FOLDER, f"{take}_codes.pt")
         if not os.path.isfile(codes_path):
             return web.json_response({"error": "the take's codes are gone; run the node again"}, status=410)
-        # the editor's ticks decide what goes out: the mix, the voice stems and the FCP XML; all on by default
+        # the editor's ticks decide what goes out: the mix, the voice stems, the FCP XML and the transcription; all on
+        # by default
         parts = body.get("parts") or {}
-        want_mix, want_voices, want_xml = (bool(parts.get(key, True)) for key in ("mix", "voices", "xml"))
-        if not (want_mix or want_voices or want_xml):
-            return web.json_response({"error": "tick at least one export part: mix, voices or the FCP XML"},
+        want_mix, want_voices, want_xml, want_txt = (bool(parts.get(key, True)) for key in ("mix", "voices", "xml", "txt"))
+        if not (want_mix or want_voices or want_xml or want_txt):
+            return web.json_response({"error": "tick at least one export part: mix, voices, the FCP XML or the transcription"},
                                      status=400)
         # the XML's timebase: Resolve reads <timebase> as the sequence's frame rate, so the edit is timed in frames at
         # this rate — the editor's export panel offers the usual ones, 25 by default
@@ -1468,7 +1479,8 @@ if getattr(PromptServer, "instance", None) is not None:
                 # the XML's clips are ranges of the mix, so the XML needs the mix rendered even when it is the only
                 # ticked part; the stems stay a separate, optional part
                 need_mix = want_mix or want_xml
-                job["total"] = (1 if need_mix else 0) + (len(speakers) if want_voices else 0) + (1 if want_xml else 0)
+                job["total"] = ((1 if need_mix else 0) + (len(speakers) if want_voices else 0)
+                                + (1 if want_xml else 0) + (1 if want_txt else 0))
 
                 def wav_bytes(audio):
                     pcm = (audio.clamp(-1, 1) * 32767).round().to(torch.int16).numpy().tobytes()
@@ -1507,6 +1519,12 @@ if getattr(PromptServer, "instance", None) is not None:
                         job["stage"] = "Writing the FCP XML"
                         archive.writestr("timeline.xml", fcp_xml(take, clips, duration, "mix.wav", fps))
                         files.append("timeline.xml")
+                        job["done"] += 1
+                    # the transcription: one line per segment, [#number start-end] <speaker_N> the prompt, in seconds
+                    if want_txt:
+                        job["stage"] = "Writing the transcription"
+                        archive.writestr("transcription.txt", transcript(analysis))
+                        files.append("transcription.txt")
                         job["done"] += 1
                     # the optional stems: each holds its voice at the edited positions and silence elsewhere, ready to mix
                     if want_voices:

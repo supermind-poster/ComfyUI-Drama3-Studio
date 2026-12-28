@@ -32,8 +32,8 @@ Start ComfyUI and open **http://localhost:8188/drama3**. Everything lives on dis
 - **Timeline and editor** — cut, add silence, split, insert a new fragment, regenerate a line in
   its own voice or in another track's reference voice, and check every line against the script
   with Qwen3-ASR.
-- **Export** — the mix, the voice stems and an FCP XML as one zip; chapters and projects can be
-  merged.
+- **Export** — the mix, the voice stems, an FCP XML and the transcription as one zip; chapters and
+  projects can be merged.
 
 All of it, with the pictures: [docs/APP.md](docs/APP.md).
 
@@ -45,7 +45,7 @@ The pack keeps everything the original one had and adds:
 - **Generate Voice** — one node from prompt to a voice you keep, with a player on the node.
 - **Voice Loader + Voice Splitter** — a 4×4 grid of voice files, fanned out to sixteen speakers.
 - **An editor that grew up** — regenerate a segment in its own voice, insert, split, a reference
-  voice per track, a whole-timeline check, and an FCP XML export.
+  voice per track, a whole-timeline check, a transcription output and an FCP XML export.
 - **Voices that play** — every voice file carries a track, so the grid, the studio and the editor
   can play a voice before you use it.
 

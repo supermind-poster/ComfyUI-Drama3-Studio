@@ -1,20 +1,21 @@
 [project]
-name = "drama3"
-description = "Fish Audio Drama 3 text to speech, natively in ComfyUI: voice cloning, dialogue and inline cues on cards from 8 GB, plus a native Qwen3-ASR. Built with Fish Audio, not affiliated with it."
+name = "drama3-studio"
+description = "Fish Audio Drama 3 text to speech, natively in ComfyUI: voice cloning, dialogue and inline cues on cards from 8 GB, plus a native Qwen3-ASR and the Drama 3 Studio editor."
 version = "0.2.0"
 license = { file = "LICENSE" }
+readme = "README.md"
 requires-python = ">=3.10"
 classifiers = ["Operating System :: OS Independent", "Environment :: GPU :: NVIDIA CUDA"]
 dependencies = []
 
 [project.urls]
-Repository = "https://github.com/PedroMarinhoDev/ComfyUI-Drama3"
-Documentation = "https://github.com/PedroMarinhoDev/ComfyUI-Drama3#readme"
-"Bug Tracker" = "https://github.com/PedroMarinhoDev/ComfyUI-Drama3/issues"
+Repository = "https://github.com/supermind-poster/ComfyUI-Drama3-Studio"
+Documentation = "https://github.com/supermind-poster/ComfyUI-Drama3-Studio/blob/main/README.md"
+"Bug Tracker" = "https://github.com/supermind-poster/ComfyUI-Drama3-Studio/issues"
 
 [tool.comfy]
-PublisherId = "pedromarinhodev"
-DisplayName = "Drama 3 text to speech"
-Icon = "https://raw.githubusercontent.com/PedroMarinhoDev/ComfyUI-Drama3/main/assets/registry-icon.png"
-Banner = "https://raw.githubusercontent.com/PedroMarinhoDev/ComfyUI-Drama3/main/assets/registry-banner.png"
+PublisherId = "supermind"
+DisplayName = "Drama 3 Studio"
+Icon = "https://raw.githubusercontent.com/supermind-poster/ComfyUI-Drama3-Studio/main/assets/registry-icon.png"
+Banner = "https://raw.githubusercontent.com/supermind-poster/ComfyUI-Drama3-Studio/main/assets/registry-banner.png"
 requires-comfyui = ">=0.40.0"

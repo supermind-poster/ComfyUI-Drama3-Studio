@@ -66,12 +66,14 @@ or regenerated in place.
 ## Export
 
 An export carries the result and nothing of the project's workings — no takes, no analysis, no
-regeneration candidates; those are backed up, not exported. Tick the mix, the voice stems and the
-FCP XML, and pick the XML's timebase — the frame rate the timeline is timed at: Resolve reads
-XMEML's `<timebase>` as the sequence's frame rate, never as the audio rate, so every clip's
-frames are the line's seconds as frames at that rate. A chapter without a timeline has nothing
-to export and is left out of the batch (a single picked chapter says so); the rendered timeline
-is reused only when it was made after the last edits, otherwise the export decodes it again.
+regeneration candidates; those are backed up, not exported. Tick the mix, the voice stems, the FCP
+XML and the transcription, and pick the XML's timebase — the frame rate the timeline is timed at:
+Resolve reads XMEML's `<timebase>` as the sequence's frame rate, never as the audio rate, so every
+clip's frames are the line's seconds as frames at that rate. The transcription is one text file, a
+line per segment: `[#number start-end] <speaker_N> the segment's prompt`, the times in seconds of
+the take. A chapter without a timeline has nothing to export and is left out of the batch (a single
+picked chapter says so); the rendered timeline is reused only when it was made after the last edits,
+otherwise the export decodes it again.
 
 **Selected chapters** exports the checked chapters, each in its own `<project>_<chapter>.zip` in
 the project's `exports/` (exporting a chapter again replaces its zip). **Whole project** exports

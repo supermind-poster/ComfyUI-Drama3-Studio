@@ -55,10 +55,10 @@ The **Drama 3 Editor** node used to cut, add silence, name voices and set volume
 - **Check over the whole timeline.** With Qwen3-ASR on `asr`, every line is transcribed and
   compared with its script; the lines that need attention (missed words, repeats, junk speech)
   are listed so you can jump to each and fix it by hand.
-- **Export.** The mix, one stem per voice and an FCP XML — timed in frames at the timebase you
+- **Export.** The mix, one stem per voice, an FCP XML — timed in frames at the timebase you
   pick, since Resolve reads XMEML's `<timebase>` as the sequence's frame rate, never as the audio
-  rate — saved as one zip through the browser's own *Save As*, with a progress bar and a result
-  panel listing what went in.
+  rate — and the transcription as a text file, saved as one zip through the browser's own *Save As*,
+  with a progress bar and a result panel listing what went in.
 
 ![The editor window](../assets/app-editor.png)
 

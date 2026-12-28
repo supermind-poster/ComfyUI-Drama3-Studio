@@ -14,6 +14,7 @@ import re
 import torch
 
 from ..qwen3_asr.align import align, words
+from .prompt import SPEAKER_TAG
 
 ENVELOPE_STEP = 0.01
 MIN_PAUSE = 0.1
@@ -116,6 +117,19 @@ def analyze(waveform, sample_rate, lines, aligner=None):
     return {"sample_rate": sample_rate, "duration": round(waveform.shape[-1] / sample_rate, 3), "envelope_step": ENVELOPE_STEP,
             "envelope": envelope, "lines": out, "speakers": sorted({line["speaker"] for line in out}),
             "aligned": aligner is not None}
+
+
+def transcript(analysis):
+    """The take's transcription, one line per segment, in the form the prompt is written back in:
+    [#number start-end] <speaker_N> the segment's prompt. The numbers count the segments from one, the times
+    are the segment's own seconds in the take with one decimal, and the speaker names itself — a <|speaker:N|>
+    tag the text still carries is dropped, so the line reads as its prompt under its number."""
+    out = []
+    for number, line in enumerate(analysis["lines"], 1):
+        text = SPEAKER_TAG.sub("", line.get("text") or "").strip()
+        head = f"[#{number} {line['start']:.1f}-{line['end']:.1f}] <speaker_{line['speaker']}>"
+        out.append(f"{head} {text}" if text else head)
+    return "\n".join(out)
 
 
 def pauses(analysis, threshold_db):

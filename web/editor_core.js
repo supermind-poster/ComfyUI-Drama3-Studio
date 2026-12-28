@@ -2056,6 +2056,7 @@ class EditorWindow {
       row("mix", "Mix", "Every voice together, on one track"),
       row("voices", "Voices (one stem per voice)", "Each voice on its own track, ready to mix"),
       row("xml", "FCP XML", "The timeline in the dialect Resolve writes: one track per speaker, one clip per line, all pointing into the mix"),
+      row("txt", "Transcription (TXT)", "One line per segment: [#number start-end] <speaker_N> the segment's prompt, the times in seconds of the take"),
       el("div", { class: "d3e-hear-row" }, rateBox,
         el("span", {}, "XML timebase — the frame rate the timeline is timed at")),
       el("div", { class: "d3e-regen-row" },
